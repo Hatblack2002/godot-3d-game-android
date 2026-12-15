@@ -72,8 +72,8 @@ func _make_albedo() -> Image:
 			var broad := texture_noise.get_noise_2d(float(x), float(y))
 			var detail := texture_noise.get_noise_2d(float(x) * 3.7 + 91.0, float(y) * 3.7 - 37.0)
 			var patch := clampf(0.5 + broad * 0.42 + detail * 0.12, 0.0, 1.0)
-			var soil := Color(0.22, 0.17, 0.095, 1.0)
-			var grass := Color(0.24, 0.32, 0.15, 1.0)
+			var soil := Color(0.34, 0.26, 0.15, 1.0)
+			var grass := Color(0.34, 0.46, 0.23, 1.0)
 			image.set_pixel(x, y, soil.lerp(grass, patch))
 	return image
 
@@ -107,8 +107,11 @@ func _create_sky() -> void:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.72, 0.78, 0.68)
+	environment.ambient_light_energy = 1.15
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 1.25
 	var world_environment := WorldEnvironment.new()
 	world_environment.environment = environment
 	add_child(world_environment)
