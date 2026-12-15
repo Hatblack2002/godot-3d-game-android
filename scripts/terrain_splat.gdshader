@@ -59,12 +59,16 @@ vec4 tri_sample(sampler2D tex, vec3 p, vec3 n, float scale) {
 void fragment() {
     vec3 n = normalize(world_nrm);
     float slope = 1.0 - clamp(n.y, 0.0, 1.0);
-    float highland = smoothstep(0.9, 2.8, world_pos.y);
-    float lowland = 1.0 - smoothstep(-3.0, -0.9, world_pos.y);
+    // Weight bands recalibrated for the 13 m amplitude terrain (builds #49:
+    // the old 0.08-0.22 slope gate turned almost the whole world gray rock).
+    // Rock keeps the peaks (>6.5 m) and the steep faces; soil owns the deep
+    // basins plus scattered patches; grass takes the gentle middle belt.
+    float highland = smoothstep(3.5, 6.5, world_pos.y);
+    float lowland = 1.0 - smoothstep(-6.0, -2.5, world_pos.y);
     float patch = 0.5 + 0.5 * sin(world_pos.x * 0.085 + sin(world_pos.z * 0.131) * 1.9)
                       * sin(world_pos.z * 0.071 + sin(world_pos.x * 0.107) * 1.6);
-    float rock_w = clamp(smoothstep(0.08, 0.22, slope) * 0.95 + highland * 0.95, 0.0, 0.96);
-    float soil_w = (1.0 - smoothstep(0.12, 0.35, slope)) * clamp(mix(0.10, 0.45, patch) + lowland * 0.55, 0.0, 0.82);
+    float rock_w = clamp(smoothstep(0.22, 0.42, slope) * 0.95 + highland * 0.95, 0.0, 0.96);
+    float soil_w = (1.0 - smoothstep(0.28, 0.50, slope)) * clamp(mix(0.12, 0.5, patch) + lowland * 0.5, 0.0, 0.82);
     float grass_w = max(0.0, 1.0 - rock_w - soil_w);
     vec3 weights = vec3(grass_w, soil_w, rock_w);
     weights /= max(weights.x + weights.y + weights.z, 0.0001);
