@@ -38,4 +38,4 @@ func _update_diagnostics() -> void:
         if diagnostics_label == null:
                 return
         var memory_mb := float(Performance.get_monitor(Performance.MEMORY_STATIC)) / 1048576.0
-        diagnostics_label.text = "FPS: %d   MEM: %.1f MB\nBUILD: %s   TERRENO: 120 x 120 m" % [Engine.get_frames_per_second(), memory_mb, BUILD_VERSION]
+        diagnostics_label.text = "FPS: %d   MEM: %.1f MB\nBUILD: %s   TERRENO: 400 x 400 m" % [Engine.get_frames_per_second(), memory_mb, BUILD_VERSION]

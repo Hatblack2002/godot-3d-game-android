@@ -71,7 +71,7 @@ void fragment() {
     // the tierra signature, rings and deep basins add the rest.
     float patch = 0.5 + 0.5 * sin(world_pos.x * 0.20 + sin(world_pos.z * 0.28) * 1.9)
                       * sin(world_pos.z * 0.17 + sin(world_pos.x * 0.23) * 1.6);
-    float soil_core = smoothstep(0.45, 0.68, patch);
+    float soil_core = smoothstep(0.50, 0.72, patch);
     float ring = smoothstep(0.06, 0.10, slope) * (1.0 - smoothstep(0.34, 0.46, slope));
     float rock_w = clamp(smoothstep(0.30, 0.50, slope) * 0.90 + highland * 0.95, 0.0, 0.96);
     float soil_w = clamp(soil_core * 0.94 + lowland * 0.80 + ring * 0.85, 0.0, 0.94);
@@ -79,11 +79,15 @@ void fragment() {
     vec3 weights = vec3(grass_w, soil_w, rock_w);
     weights /= max(weights.x + weights.y + weights.z, 0.0001);
     vec2 uv = world_pos.xz * texture_scale;
-    vec3 grass = grade(texture(grass_color, uv).rgb, 0.80, vec3(0.88, 1.03, 0.80));
-    vec3 soil = grade(texture(soil_color, uv).rgb, 0.92, vec3(1.10, 0.90, 0.72));
+    vec3 grass = grade(texture(grass_color, uv).rgb, 0.88, vec3(0.88, 1.03, 0.80));
+    // Neutral brown, not salmon: red boost 1.10 (build #57) pushed the soil
+    // pink; the owner audit of the #57 capture flagged it.
+    vec3 soil = grade(texture(soil_color, uv).rgb, 0.90, vec3(1.02, 0.93, 0.70));
     vec4 rock_col = tri_sample(rock_color, world_pos, n, texture_scale);
     vec4 rock_orm_sample = tri_sample(rock_orm, world_pos, n, texture_scale);
-    rock_col.rgb = grade(rock_col.rgb, 0.45, vec3(0.97, 0.99, 1.02));
+    // Dark neutral gray rock: 0.45 saturation plus a darkening tint (0.80,
+    // 0.82, 0.85) so peaks read rock-gray, not pale pink (owner audit #57).
+    rock_col.rgb = grade(rock_col.rgb, 0.45, vec3(0.80, 0.82, 0.85));
     // Two-scale detail (one sampler, two reads): ~0.5 m grain over the ~2.5 m
     // base repeat, plus a half-meter layer, plus the ALU macro noise.
     float d1 = texture(detail_noise, world_pos.xz * 1.9).r;
