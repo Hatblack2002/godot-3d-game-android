@@ -82,7 +82,7 @@ void fragment() {
     vec3 grass = grade(texture(grass_color, uv).rgb, 0.88, vec3(0.88, 1.03, 0.80));
     // Neutral brown, not salmon: red boost 1.10 (build #57) pushed the soil
     // pink; the owner audit of the #57 capture flagged it.
-    vec3 soil = grade(texture(soil_color, uv).rgb, 0.90, vec3(1.02, 0.93, 0.70));
+    vec3 soil = grade(texture(soil_color, uv).rgb, 0.90, vec3(1.06, 0.92, 0.70));
     vec4 rock_col = tri_sample(rock_color, world_pos, n, texture_scale);
     vec4 rock_orm_sample = tri_sample(rock_orm, world_pos, n, texture_scale);
     // Dark neutral gray rock: 0.45 saturation plus a darkening tint (0.80,
