@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   godot-cloud-workshop:
-    name: Install Godot, process project and build Android APK
+    name: Godot validation, screenshots and Android APK
     runs-on: ubuntu-22.04
     env:
       GODOT_VERSION: "4.8"
@@ -28,22 +28,18 @@ jobs:
 
       - name: Prepare Android SDK on cloud machine
         run: |
-          echo "Android SDK: $ANDROID_HOME"
           test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Install Godot 4.8 on cloud machine
+      - name: Install Godot 4.8 stable on cloud machine
         run: |
           curl -L --fail --retry 3 -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
           unzip -q godot.zip
           chmod +x Godot_v4.8-stable_linux.x86_64
-          ./Godot_v4.8-stable_linux.x86_64 --version
+          ./Godot_v4.8-stable_linux.x86_64 --version | tee godot-version.txt
+          grep -q "4.8.stable" godot-version.txt
 
       - name: Install Godot Android export templates
         run: |
@@ -53,24 +49,73 @@ jobs:
           test -d templates/templates
           cp -a templates/templates/. "$HOME/.local/share/godot/export_templates/4.8.stable/"
 
-      - name: Instruct Godot to import and process the project
+      - name: Install software rendering and screenshot dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1-mesa-dri mesa-utils python3-pil
+
+      - name: Import and process project in Godot
         run: |
           ./Godot_v4.8-stable_linux.x86_64 --headless --editor --path "$GITHUB_WORKSPACE" --import
           ./Godot_v4.8-stable_linux.x86_64 --headless --editor --path "$GITHUB_WORKSPACE" --quit
-          test -f "$GITHUB_WORKSPACE/project.godot"
-          test -f "$GITHUB_WORKSPACE/Main.tscn"
-          test -f "$GITHUB_WORKSPACE/scripts/debug_screen.gd"
 
-      - name: Validate project in Godot headless runtime
+      - name: Validate visible meshes and PBR materials
         run: |
-          ./Godot_v4.8-stable_linux.x86_64 --headless --path "$GITHUB_WORKSPACE" --quit-after 5
+          python3 tests/validate_assets.py
+
+      - name: Verify main scene starts without engine or script errors
+        shell: bash
+        run: |
+          set -o pipefail
+          ./Godot_v4.8-stable_linux.x86_64 --headless --path "$GITHUB_WORKSPACE" --quit-after 5 2>&1 | tee startup.log
+          if grep -E "ERROR:|SCRIPT ERROR:" startup.log; then
+            echo "Godot reported startup errors."
+            exit 1
+          fi
+
+      - name: Capture main scene with xvfb and software rendering
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          set -o pipefail
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ./Godot_v4.8-stable_linux.x86_64 --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --script res://tests/capture_scene.gd 2>&1 | tee capture.log
+          test -s artifacts/main-scene.png
+          python3 - <<'PY'
+          from PIL import Image, ImageStat
+          image = Image.open("artifacts/main-scene.png").convert("RGB")
+          if image.width < 320 or image.height < 200:
+              raise SystemExit(f"Screenshot dimensions too small: {image.size}")
+          stats = ImageStat.Stat(image)
+          if max(stats.stddev) < 2.0 or max(stats.mean) < 5.0:
+              raise SystemExit("Screenshot is blank or nearly black")
+          colors = len(image.resize((160, 100)).getcolors(16000) or [])
+          if colors < 20:
+              raise SystemExit(f"Screenshot appears empty: only {colors} colors")
+          print(f"Screenshot verified: {image.size}, sampled colors={colors}, mean={stats.mean}, stddev={stats.stddev}")
+          PY
 
       - name: Export Android ARM64 debug APK
         run: |
           mkdir -p build/android
           ./Godot_v4.8-stable_linux.x86_64 --headless --path "$GITHUB_WORKSPACE" --export-debug "Android" "build/android/android-3d-game-build-${GITHUB_RUN_NUMBER}.apk"
-          test -s "build/android/android-3d-game-build-${GITHUB_RUN_NUMBER}.apk"
-          ls -lh "build/android/android-3d-game-build-${GITHUB_RUN_NUMBER}.apk"
+          APK="build/android/android-3d-game-build-${GITHUB_RUN_NUMBER}.apk"
+          test -s "$APK"
+          SIZE_BYTES=$(stat -c%s "$APK")
+          MAX_BYTES=$((500 * 1024 * 1024))
+          if [ "$SIZE_BYTES" -gt "$MAX_BYTES" ]; then
+            echo "APK exceeds 500 MB: $SIZE_BYTES bytes"
+            exit 1
+          fi
+          ls -lh "$APK"
+
+      - name: Upload verified screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: main-scene-screenshot-${{ github.run_number }}
+          path: artifacts/main-scene.png
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
