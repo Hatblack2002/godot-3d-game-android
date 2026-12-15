@@ -1,10 +1,8 @@
 extends Node3D
-
 const GRID := 96
 const TERRAIN_SIZE := 120.0
 const MATERIAL_SHADER := preload("res://scripts/terrain_splat.gdshader")
 var height_noise := FastNoiseLite.new()
-
 func _ready() -> void:
     height_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
     height_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
@@ -12,20 +10,17 @@ func _ready() -> void:
     height_noise.frequency = 0.018
     _create_sky()
     _create_terrain()
-
 func _height(x: float, z: float) -> float:
     return height_noise.get_noise_2d(x, z) * 7.0 + height_noise.get_noise_2d(x * 2.1 + 40.0, z * 2.1 - 25.0) * 1.1
-
 func _create_terrain() -> void:
-    # Indexed grid: 97x97 shared vertices, 96x96 quads, 18,432 triangles.
-    # Each face is wound clockwise when viewed from +Y; normals point upward.
+    # 97x97 shared vertices, 96x96 quads, 18,432 triangles.
+    # Verified upward winding; back-face culling is restored.
     var side := GRID + 1
     var vertices := PackedVector3Array()
     var normals := PackedVector3Array()
     var indices := PackedInt32Array()
     vertices.resize(side * side)
     normals.resize(side * side)
-
     for z in range(side):
         for x in range(side):
             var px := (float(x) / GRID - 0.5) * TERRAIN_SIZE
@@ -36,16 +31,14 @@ func _create_terrain() -> void:
             var dx := (_height(px + step, pz) - _height(px - step, pz)) / (step * 2.0)
             var dz := (_height(px, pz + step) - _height(px, pz - step)) / (step * 2.0)
             normals[index] = Vector3(-dx, 1.0, -dz).normalized()
-
     for z in range(GRID):
         for x in range(GRID):
             var i00 := z * side + x
             var i10 := i00 + 1
             var i01 := i00 + side
             var i11 := i01 + 1
-            # The two triangles share the diagonal; no cracks or duplicated vertices.
+            # Cross products point +Y: (i01-i00) x (i10-i00).
             indices.append_array(PackedInt32Array([i00, i01, i10, i10, i01, i11]))
-
     var arrays := []
     arrays.resize(Mesh.ARRAY_MAX)
     arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -53,34 +46,26 @@ func _create_terrain() -> void:
     arrays[Mesh.ARRAY_INDEX] = indices
     var mesh := ArrayMesh.new()
     mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-
     var terrain := MeshInstance3D.new()
     terrain.name = "PhotographicTriplanarTerrain"
     terrain.mesh = mesh
     terrain.material_override = _create_splat_material()
     add_child(terrain)
-    print("TERRAIN_MESH vertices=", vertices.size(), " triangles=", indices.size() / 3,
-        " indices=", indices.size(), " grid=", GRID, "x", GRID)
-
+    print("TERRAIN_MESH vertices=", vertices.size(), " triangles=", indices.size() / 3, " indices=", indices.size(), " grid=", GRID, "x", GRID)
 func _load_map(asset_id: String, map_name: String) -> Texture2D:
     var path := "res://assets/ambientcg/%s/%s_%s.jpg" % [asset_id, asset_id, map_name]
     var texture := load(path) as Texture2D
     if texture == null:
         push_error("Missing downloaded ambientCG texture: " + path)
     return texture
-
 func _create_splat_material() -> ShaderMaterial:
     var material := ShaderMaterial.new()
     material.shader = MATERIAL_SHADER
-    var ids := ["Grass001", "Ground048", "Rock063"]
-    var prefixes := ["grass", "soil", "rock"]
-    for i in range(ids.size()):
-        material.set_shader_parameter(prefixes[i] + "_color", _load_map(ids[i], "Color"))
-        material.set_shader_parameter(prefixes[i] + "_normal", _load_map(ids[i], "NormalGL"))
-        material.set_shader_parameter(prefixes[i] + "_roughness", _load_map(ids[i], "Roughness"))
-        material.set_shader_parameter(prefixes[i] + "_ao", _load_map(ids[i], "AmbientOcclusion"))
+    for asset_id in ["Grass001", "Ground048", "Rock063"]:
+        var prefix := {"Grass001": "grass", "Ground048": "soil", "Rock063": "rock"}[asset_id]
+        material.set_shader_parameter(prefix + "_color", _load_map(asset_id, "Color"))
+        material.set_shader_parameter(prefix + "_orm", _load_map(asset_id, "ORM"))
     return material
-
 func _create_sky() -> void:
     var sky_material := ProceduralSkyMaterial.new()
     sky_material.sky_top_color = Color(0.20, 0.43, 0.68)
@@ -99,7 +84,10 @@ func _create_sky() -> void:
     environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
     environment.tonemap_exposure = 1.0
     environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-    environment.fog_enabled = false
+    environment.fog_enabled = true
+    environment.fog_light_color = Color(0.70, 0.78, 0.82)
+    environment.fog_density = 0.0012
+    environment.fog_sky_affect = 0.15
     var world_environment := WorldEnvironment.new()
     world_environment.environment = environment
     add_child(world_environment)
