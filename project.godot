@@ -1,0 +1,24 @@
+; Engine configuration file.
+; Godot 4.8 stable - Android 3D game foundation.
+
+config_version=5
+
+[application]
+
+config/name="Android 3D Game"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+config/version="0.1.0"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/handheld/orientation=1
+window/stretch/mode="canvas_items"
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/default_filters/use_nearest_mipmap_filter=true
