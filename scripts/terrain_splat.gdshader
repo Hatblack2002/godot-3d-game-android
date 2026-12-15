@@ -59,25 +59,24 @@ vec4 tri_sample(sampler2D tex, vec3 p, vec3 n, float scale) {
 void fragment() {
     vec3 n = normalize(world_nrm);
     float slope = 1.0 - clamp(n.y, 0.0, 1.0);
-    // Weight bands recalibrated for the 13 m amplitude terrain (builds #49:
-    // the old 0.08-0.22 slope gate turned almost the whole world gray rock).
-    // Rock keeps the peaks (>6.5 m) and the steep faces; soil owns the deep
-    // basins plus scattered patches; grass takes the gentle middle belt.
-    float highland = smoothstep(3.5, 6.5, world_pos.y);
-    float lowland = 1.0 - smoothstep(-6.0, -2.5, world_pos.y);
-    // Soil patches: denser frequency so patch cores (soil weight ~0.88 after
-    // normalization -> r > g, the tierra signature) reliably fall inside the
-    // camera frame; build #50 had tierra 0.0% because patches never dominated.
-    float patch = 0.5 + 0.5 * sin(world_pos.x * 0.14 + sin(world_pos.z * 0.21) * 1.9)
-                      * sin(world_pos.z * 0.115 + sin(world_pos.x * 0.17) * 1.6);
-    float rock_w = clamp(smoothstep(0.22, 0.42, slope) * 0.95 + highland * 0.95, 0.0, 0.96);
-    float soil_w = (1.0 - smoothstep(0.32, 0.55, slope)) * clamp(mix(0.12, 0.88, patch) + lowland * 0.5, 0.0, 0.88);
+    // Weight bands, structural design (location-independent, no patch roulette):
+    // every hill reads grass cap -> dirt ring -> steep rock face, plus dirt
+    // cores and basins. Build #51 showed the whole near field can be locally
+    // steep (76-91% gray), so soil must not depend on where patches fall.
+    float highland = smoothstep(4.5, 7.5, world_pos.y);
+    float lowland = 1.0 - smoothstep(-5.0, -1.5, world_pos.y);
+    float patch = 0.5 + 0.5 * sin(world_pos.x * 0.085 + sin(world_pos.z * 0.131) * 1.9)
+                      * sin(world_pos.z * 0.071 + sin(world_pos.x * 0.107) * 1.6);
+    float soil_core = smoothstep(0.55, 0.85, patch);
+    float ring = smoothstep(0.10, 0.16, slope) * (1.0 - smoothstep(0.28, 0.44, slope));
+    float rock_w = clamp(smoothstep(0.30, 0.50, slope) * 0.90 + highland * 0.95, 0.0, 0.96);
+    float soil_w = (1.0 - smoothstep(0.30, 0.50, slope)) * clamp(soil_core * 0.88 + lowland * 0.75 + ring * 0.85, 0.0, 0.88);
     float grass_w = max(0.0, 1.0 - rock_w - soil_w);
     vec3 weights = vec3(grass_w, soil_w, rock_w);
     weights /= max(weights.x + weights.y + weights.z, 0.0001);
     vec2 uv = world_pos.xz * texture_scale;
     vec3 grass = grade(texture(grass_color, uv).rgb, 0.80, vec3(0.88, 1.06, 0.80));
-    vec3 soil = grade(texture(soil_color, uv).rgb, 0.78, vec3(1.04, 0.96, 0.84));
+    vec3 soil = grade(texture(soil_color, uv).rgb, 0.85, vec3(1.06, 0.94, 0.80));
     vec4 rock_col = tri_sample(rock_color, world_pos, n, texture_scale);
     vec4 rock_orm_sample = tri_sample(rock_orm, world_pos, n, texture_scale);
     rock_col.rgb = grade(rock_col.rgb, 0.45, vec3(0.97, 0.99, 1.02));
