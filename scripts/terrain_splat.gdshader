@@ -71,19 +71,19 @@ void fragment() {
     vec2 uv = world_pos.xz * texture_scale;
     vec3 grass = grade(texture(grass_color, uv).rgb, 0.80, vec3(0.88, 1.06, 0.80));
     vec3 soil = grade(texture(soil_color, uv).rgb, 0.78, vec3(1.04, 0.96, 0.84));
-    vec4 rock = tri_sample(rock_color, world_pos, n, texture_scale);
-    vec4 rock_orm = tri_sample(rock_orm, world_pos, n, texture_scale);
-    rock.rgb = grade(rock.rgb, 0.45, vec3(0.97, 0.99, 1.02));
+    vec4 rock_col = tri_sample(rock_color, world_pos, n, texture_scale);
+    vec4 rock_orm_sample = tri_sample(rock_orm, world_pos, n, texture_scale);
+    rock_col.rgb = grade(rock_col.rgb, 0.45, vec3(0.97, 0.99, 1.02));
     // Two-scale detail (one sampler, two reads): ~0.5 m grain over the ~2.5 m
     // base repeat, plus a half-meter layer, plus the ALU macro noise.
     float d1 = texture(detail_noise, world_pos.xz * 1.9).r;
     float d2 = texture(detail_noise, world_pos.xz * 8.5).r;
     float macro = vnoise(world_pos.xz * 0.021) * 0.65 + vnoise(world_pos.xz * 0.063) * 0.35;
     float detail = 0.80 + 0.30 * (d1 - 0.5) + 0.16 * (d2 - 0.5) + 0.22 * (macro - 0.5);
-    ALBEDO = (grass * weights.x + soil * weights.y + rock.rgb * weights.z) * detail;
+    ALBEDO = (grass * weights.x + soil * weights.y + rock_col.rgb * weights.z) * detail;
     vec4 grass_orm_sample = texture(grass_orm, uv);
     vec4 soil_orm_sample = texture(soil_orm, uv);
-    vec4 orm = grass_orm_sample * weights.x + soil_orm_sample * weights.y + rock_orm * weights.z;
+    vec4 orm = grass_orm_sample * weights.x + soil_orm_sample * weights.y + rock_orm_sample * weights.z;
     ROUGHNESS = orm.r;
     AO = orm.g;
     SPECULAR = 0.2;

@@ -146,6 +146,23 @@ def main() -> None:
     if not analysis["samplers"]:
         errors.append("No se encontraron samplers declarados")
 
+    # Guarda anti-colisión: una variable local del fragment con el mismo nombre
+    # que un uniform produce "SHADER ERROR: Redefinition" en runtime (build #45).
+    shader_no_comments = _strip_comments(shader_text)
+    uniform_names = set(analysis["samplers"]) | set(
+        re.findall(r"uniform\s+(?:float|int|vec2|vec3|vec4)\s+(\w+)", shader_no_comments)
+    )
+    fragment_body_nc = shader_no_comments[
+        shader_no_comments.find("void fragment()") :
+    ]
+    local_names = set(re.findall(r"\b(?:vec2|vec3|vec4|float|int)\s+(\w+)\s*[=:]", fragment_body_nc))
+    collisions = sorted(local_names & uniform_names)
+    if collisions:
+        errors.append(
+            "Variables locales que redefinen uniforms (SHADER ERROR: Redefinition): "
+            + ", ".join(collisions)
+        )
+
     for token in (
         "grass_color",
         "soil_color",
