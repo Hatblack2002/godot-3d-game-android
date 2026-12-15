@@ -107,13 +107,13 @@ func _create_vegetation() -> void:
     add_child(field)
 func _create_sky() -> void:
     var sky_material := ProceduralSkyMaterial.new()
-    var horizon_color := Color(0.62, 0.66, 0.63)
+    var horizon_color := Color(0.64, 0.72, 0.80)
     sky_material.sky_top_color = Color(0.12, 0.34, 0.65)
     sky_material.sky_horizon_color = horizon_color
     sky_material.ground_bottom_color = Color(0.20, 0.22, 0.17)
     # Below-horizon sky stays close to the fog color so the distant terrain
     # melts into it with no visible band (owner defect 4, build #43).
-    sky_material.ground_horizon_color = Color(0.58, 0.60, 0.57)
+    sky_material.ground_horizon_color = Color(0.55, 0.62, 0.66)
     sky_material.sun_angle_max = 18.0
     var sky := Sky.new()
     sky.sky_material = sky_material
@@ -134,10 +134,10 @@ func _create_sky() -> void:
     environment.fog_enabled = true
     # Fog color exactly equals the sky horizon color and fog_sky_affect pulls
     # the sky toward it too, so terrain and sky share one boundary color.
-    # Warm-neutral haze instead of bright blue: the bright blue fog of build
-    # #46 washed the mid-field (frame brightness 209, green signature 0.7%).
-    # Density 0.0042 keeps the far edge >= 40% blended while the near ground
-    # stays under ~20% haze, preserving the material color signatures.
+    # The horizon/fog tone is blue-dominant aerial perspective: the warm-gray
+    # haze of builds #46-#48 is invisible to a blue-sky classifier (sky_total
+    # 0.0%) and reads overcast; density 0.0042 keeps the near ground under
+    # ~20% haze so the material color signatures survive.
     environment.fog_light_color = horizon_color
     environment.fog_density = 0.0042
     # The edge melt comes from fog color == sky horizon color, so a moderate
