@@ -37,8 +37,9 @@ func _create_terrain() -> void:
             var i10 := i00 + 1
             var i01 := i00 + side
             var i11 := i01 + 1
-            # Cross products point +Y: (i01-i00) x (i10-i00).
-            indices.append_array(PackedInt32Array([i00, i01, i10, i10, i01, i11]))
+            # Godot's front-face convention for this X/Z grid requires this order.
+            # Reverse of the earlier index order; normals remain explicitly upward.
+            indices.append_array(PackedInt32Array([i00, i10, i01, i10, i11, i01]))
     var arrays := []
     arrays.resize(Mesh.ARRAY_MAX)
     arrays[Mesh.ARRAY_VERTEX] = vertices
