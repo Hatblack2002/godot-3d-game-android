@@ -107,13 +107,13 @@ func _create_vegetation() -> void:
     add_child(field)
 func _create_sky() -> void:
     var sky_material := ProceduralSkyMaterial.new()
-    var horizon_color := Color(0.72, 0.80, 0.87)
+    var horizon_color := Color(0.62, 0.66, 0.63)
     sky_material.sky_top_color = Color(0.12, 0.34, 0.65)
     sky_material.sky_horizon_color = horizon_color
     sky_material.ground_bottom_color = Color(0.20, 0.22, 0.17)
     # Below-horizon sky stays close to the fog color so the distant terrain
     # melts into it with no visible band (owner defect 4, build #43).
-    sky_material.ground_horizon_color = Color(0.64, 0.70, 0.66)
+    sky_material.ground_horizon_color = Color(0.58, 0.60, 0.57)
     sky_material.sun_angle_max = 18.0
     var sky := Sky.new()
     sky.sky_material = sky_material
@@ -122,22 +122,25 @@ func _create_sky() -> void:
     environment.sky = sky
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
     # Lighting calibrated per Godot 4 documentation and community tutorials:
-    # sun energy 1.45 with exposure 1.15 overbrightened the olive Grass001
-    # albedo into saturated lemon yellow (measured RGB 197,201,105 in the
-    # build #43 capture). Sun 1.05 + filmic exposure 1.0 keeps natural tones
-    # (docs.godotengine.org: "Environment and post-processing", tonemapping
-    # and exposure; directional light energy ~1.0 for outdoor daylight).
-    environment.ambient_light_sky_contribution = 0.45
-    environment.ambient_light_energy = 0.70
+    # sun energy 1.45 with exposure 1.15 overbrightened the albedos into
+    # saturated lemon yellow (measured RGB 197,201,105 in the build #43
+    # capture). Sun 1.05 + filmic exposure 1.0 keeps natural tones. Ambient
+    # 0.70/0.45 (build #46) washed the mid-field: reverted to 0.55/0.40.
+    environment.ambient_light_sky_contribution = 0.40
+    environment.ambient_light_energy = 0.55
     environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
     environment.tonemap_exposure = 1.0
     environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
     environment.fog_enabled = true
     # Fog color exactly equals the sky horizon color and fog_sky_affect pulls
     # the sky toward it too, so terrain and sky share one boundary color.
+    # Warm-neutral haze instead of bright blue: the bright blue fog of build
+    # #46 washed the mid-field (frame brightness 209, green signature 0.7%).
+    # Density 0.0042 keeps the far edge >= 40% blended while the near ground
+    # stays under ~20% haze, preserving the material color signatures.
     environment.fog_light_color = horizon_color
-    environment.fog_density = 0.006
-    environment.fog_sky_affect = 0.55
+    environment.fog_density = 0.0042
+    environment.fog_sky_affect = 0.60
     var world_environment := WorldEnvironment.new()
     world_environment.environment = environment
     add_child(world_environment)

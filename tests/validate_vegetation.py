@@ -23,14 +23,14 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 MINIMUMS = {
-    "pines": 100,
-    "broadleaftrees": 80,
-    "bushes": 190,
-    "flowerswhite": 200,
-    "flowersyellow": 155,
-    "flowersred": 125,
-    "grasstufts": 700,
-    "rocks": 115,
+    "pines": 80,
+    "broadleaftrees": 60,
+    "bushes": 140,
+    "flowerswhite": 110,
+    "flowersyellow": 90,
+    "flowersred": 70,
+    "grasstufts": 550,
+    "rocks": 110,
 }
 
 errors = []

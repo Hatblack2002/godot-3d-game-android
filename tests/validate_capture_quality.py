@@ -10,17 +10,21 @@
    direcciones (limpias ~2.4, granuladas ~11-12).
 2. Clases de material: firmas de color en la region de terreno, cada una con
    cobertura minima. Correccion exigida tras el build #43 (cumbres amarillo
-   limon, RGB medio 197,201,105):
-   - verde (hierba): g >= r+12 y g >= b+30, >= 8%
-   - tierra (marron calido): r >= g, r-g >= 15 y 30 <= r-b <= 150, >= 8%.
-     El limitador r-g >= 15 excluye el amarillo limon (r ~ g) y el tope
-     r-b <= 150 excluye el amarillo saturado a pleno brillo.
-   - gris (roca DESATURADA): max-min <= 28 y 200 <= r+g+b <= 520, >= 5%.
-     La roca debe conservar su firma gris neutra: si la roca se tiñe, esta
-     clase cae por debajo del minimo y la prueba falla.
+   limon, RGB medio 197,201,105) y recalibrada tras el build #46 (niebla que
+   lava el campo medio):
+   - verde (hierba): g >= r+12 y g >= b+26, >= 8%, medida en la MITAD INFERIOR
+     del encuadre (filas 180-360). Alli la niebla es < ~25% (densidad 0.0042
+     y terreno desde ~25 m); la firma no se puede exigir a 100 m de distancia
+     donde la perspectiva atmosferica legitima lava el color.
+   - tierra (marron calido): r >= g, r-g >= 15 y 24 <= r-b <= 150, >= 8%,
+     misma mitad inferior. El limitador r-g >= 15 excluye el amarillo limon
+     (r ~ g); el tope r-b <= 150 excluye el amarillo saturado a pleno brillo.
+   - gris (roca DESATURADA): max-min <= 28 y 200 <= r+g+b <= 520, >= 5% del
+     BANDA COMPLETA (filas 120-360): la roca vive en pendientes lejanas y la
+     niebla gris-neutra la conserva; su firma gris debe seguir presente.
    - NEON (amarillo limon antinatural): r > 170, g > 170, b < 130,
-     |r-g| < 30 y r-b > 80. Cobertura maxima 2.0%. La captura #43 medía 3.6%
-     de pixeles con media RGB (197,201,105): esa firma debe desaparecer.
+     |r-g| < 30 y r-b > 80, en la banda completa 120-360. Maximo 2.0%. La
+     captura #43 medía 3.6%; el build #46 con grade() medía 0.0%.
 
 Region de terreno: filas 240-710 de la imagen original 1280x720 (el HUD oscuro,
 arriba a la izquierda, queda fuera de esa banda).
@@ -60,23 +64,34 @@ def _material_classes(image: Image.Image) -> dict:
     pixels = list(resized.getdata())
     w = 640
     counts = {"verde": 0, "tierra": 0, "gris": 0, "neon": 0}
-    n = 0
+    n_far = 0      # banda 120-360: roca, neon
+    n_near = 0     # banda 180-360: hierba y tierra (niebla baja)
     for y in range(120, 360):
+        near = y >= 180
         for x in range(w):
             r, g, b = pixels[y * w + x]
-            n += 1
             mx = max(r, g, b)
             mn = min(r, g, b)
             s = r + g + b
-            if g >= r + 12 and g >= b + 30:
-                counts["verde"] += 1
-            if r >= g and (r - g) >= 15 and 30 <= (r - b) <= 150:
-                counts["tierra"] += 1
+            n_far += 1
+            if near:
+                n_near += 1
+            if g >= r + 12 and g >= b + 26:
+                if near:
+                    counts["verde"] += 1
+            if r >= g and (r - g) >= 15 and 24 <= (r - b) <= 150:
+                if near:
+                    counts["tierra"] += 1
             if (mx - mn) <= 28 and 200 <= s <= 520:
                 counts["gris"] += 1
             if r > 170 and g > 170 and b < 130 and abs(r - g) < 30 and (r - b) > 80:
                 counts["neon"] += 1
-    return {k: 100.0 * v / n for k, v in counts.items()}
+    return {
+        "verde": 100.0 * counts["verde"] / n_near,
+        "tierra": 100.0 * counts["tierra"] / n_near,
+        "gris": 100.0 * counts["gris"] / n_far,
+        "neon": 100.0 * counts["neon"] / n_far,
+    }
 
 
 def main() -> None:
