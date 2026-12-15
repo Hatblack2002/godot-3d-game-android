@@ -109,7 +109,6 @@ jobs:
           print(f"Screenshot geometry verified: {image.size}, 16:9 landscape, mean brightness={brightness:.2f}, sampled colors={colors}")
           PY
           python3 tests/validate_capture.py artifacts/main-scene.png
-          PY
 
       - name: Export Android ARM64 debug APK
         run: |
