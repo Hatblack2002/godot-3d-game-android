@@ -68,15 +68,15 @@ void fragment() {
     float patch = 0.5 + 0.5 * sin(world_pos.x * 0.085 + sin(world_pos.z * 0.131) * 1.9)
                       * sin(world_pos.z * 0.071 + sin(world_pos.x * 0.107) * 1.6);
     float soil_core = smoothstep(0.55, 0.85, patch);
-    float ring = smoothstep(0.10, 0.16, slope) * (1.0 - smoothstep(0.28, 0.44, slope));
+    float ring = smoothstep(0.10, 0.16, slope) * (1.0 - smoothstep(0.34, 0.46, slope));
     float rock_w = clamp(smoothstep(0.30, 0.50, slope) * 0.90 + highland * 0.95, 0.0, 0.96);
-    float soil_w = (1.0 - smoothstep(0.30, 0.50, slope)) * clamp(soil_core * 0.88 + lowland * 0.75 + ring * 0.85, 0.0, 0.88);
+    float soil_w = clamp(soil_core * 0.88 + lowland * 0.75 + ring * 0.92, 0.0, 0.92);
     float grass_w = max(0.0, 1.0 - rock_w - soil_w);
     vec3 weights = vec3(grass_w, soil_w, rock_w);
     weights /= max(weights.x + weights.y + weights.z, 0.0001);
     vec2 uv = world_pos.xz * texture_scale;
-    vec3 grass = grade(texture(grass_color, uv).rgb, 0.80, vec3(0.88, 1.06, 0.80));
-    vec3 soil = grade(texture(soil_color, uv).rgb, 0.85, vec3(1.06, 0.94, 0.80));
+    vec3 grass = grade(texture(grass_color, uv).rgb, 0.80, vec3(0.88, 1.03, 0.80));
+    vec3 soil = grade(texture(soil_color, uv).rgb, 0.85, vec3(1.08, 0.92, 0.76));
     vec4 rock_col = tri_sample(rock_color, world_pos, n, texture_scale);
     vec4 rock_orm_sample = tri_sample(rock_orm, world_pos, n, texture_scale);
     rock_col.rgb = grade(rock_col.rgb, 0.45, vec3(0.97, 0.99, 1.02));

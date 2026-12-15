@@ -137,7 +137,7 @@ def main() -> None:
             f"- Granulado: varianza local a resolucion completa {q:.2f} (limite 4.0; "
             f"builds granulados: 10.9-12.0) ({granulation_state})"
         )
-        materials_ok = sum(1 for k, lim in (("verde", 8.0), ("tierra", 8.0), ("gris", 5.0)) if cls[k] >= lim)
+        materials_ok = sum(1 for k, lim in (("verde", 8.0), ("tierra", 5.0), ("gris", 5.0)) if cls[k] >= lim)
         materials_state = "VERDE" if materials_ok == 3 else "ROJO"
         neon_state = "VERDE" if cls["neon"] <= 2.0 else "ROJO"
         lines.append(

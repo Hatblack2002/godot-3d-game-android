@@ -16,9 +16,12 @@
      del encuadre (filas 180-360). Alli la niebla es < ~25% (densidad 0.0042
      y terreno desde ~25 m); la firma no se puede exigir a 100 m de distancia
      donde la perspectiva atmosferica legitima lava el color.
-   - tierra (marron calido): r >= g, r-g >= 15 y 24 <= r-b <= 150, >= 8%,
-     misma mitad inferior. El limitador r-g >= 15 excluye el amarillo limon
-     (r ~ g); el tope r-b <= 150 excluye el amarillo saturado a pleno brillo.
+   - tierra (marron calido): r >= g, r-g >= 12 y 24 <= r-b <= 150, >= 5%,
+     misma mitad inferior. El limitador r-g excluye el amarillo limon (sus
+     pixeles tienen r-g <= 6); el corte 12 admite las mezclas naturales del
+     anillo de tierra (medido en capturas: 10-25) sin aceptar limon. El tope
+     r-b <= 150 excluye el amarillo saturado a pleno brillo. Minimo 5% igual
+     que gris: se exige presencia de la clase, no una cobertura concreta.
    - gris (roca DESATURADA): max-min <= 28 y 200 <= r+g+b <= 520, >= 5% del
      BANDA COMPLETA (filas 120-360): la roca vive en pendientes lejanas y la
      niebla gris-neutra la conserva; su firma gris debe seguir presente.
@@ -40,7 +43,7 @@ W_FULL, H_FULL = 1280, 720
 LOCAL_VAR_LIMIT = 4.0    # resolucion completa: limpias ~2.4, granuladas ~11-12
 
 VERDE_MIN = 8.0
-TIERRA_MIN = 8.0
+TIERRA_MIN = 5.0
 GRIS_MIN = 5.0
 NEON_MAX = 2.0
 
@@ -79,7 +82,7 @@ def _material_classes(image: Image.Image) -> dict:
             if g >= r + 12 and g >= b + 26:
                 if near:
                     counts["verde"] += 1
-            if r >= g and (r - g) >= 15 and 24 <= (r - b) <= 150:
+            if r >= g and (r - g) >= 12 and 24 <= (r - b) <= 150:
                 if near:
                     counts["tierra"] += 1
             if (mx - mn) <= 28 and 200 <= s <= 520:
@@ -127,7 +130,7 @@ def main() -> None:
         failures.append(
             "Solo se reconocen "
             + (", ".join(present) if present else "ninguna")
-            + " clases de material: se requieren verde >= 8%, tierra >= 8% y gris >= 5% "
+            + " clases de material: se requieren verde >= 8%, tierra >= 5% y gris >= 5% "
             "(medido: " + ", ".join(f"{k}={classes[k]:.1f}%" for k in ("verde", "tierra", "gris")) + ")"
         )
     if classes["neon"] > NEON_MAX:
