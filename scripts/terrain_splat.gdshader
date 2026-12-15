@@ -65,10 +65,13 @@ void fragment() {
     // basins plus scattered patches; grass takes the gentle middle belt.
     float highland = smoothstep(3.5, 6.5, world_pos.y);
     float lowland = 1.0 - smoothstep(-6.0, -2.5, world_pos.y);
-    float patch = 0.5 + 0.5 * sin(world_pos.x * 0.085 + sin(world_pos.z * 0.131) * 1.9)
-                      * sin(world_pos.z * 0.071 + sin(world_pos.x * 0.107) * 1.6);
+    // Soil patches: denser frequency so patch cores (soil weight ~0.88 after
+    // normalization -> r > g, the tierra signature) reliably fall inside the
+    // camera frame; build #50 had tierra 0.0% because patches never dominated.
+    float patch = 0.5 + 0.5 * sin(world_pos.x * 0.14 + sin(world_pos.z * 0.21) * 1.9)
+                      * sin(world_pos.z * 0.115 + sin(world_pos.x * 0.17) * 1.6);
     float rock_w = clamp(smoothstep(0.22, 0.42, slope) * 0.95 + highland * 0.95, 0.0, 0.96);
-    float soil_w = (1.0 - smoothstep(0.28, 0.50, slope)) * clamp(mix(0.12, 0.5, patch) + lowland * 0.5, 0.0, 0.82);
+    float soil_w = (1.0 - smoothstep(0.32, 0.55, slope)) * clamp(mix(0.12, 0.88, patch) + lowland * 0.5, 0.0, 0.88);
     float grass_w = max(0.0, 1.0 - rock_w - soil_w);
     vec3 weights = vec3(grass_w, soil_w, rock_w);
     weights /= max(weights.x + weights.y + weights.z, 0.0001);
