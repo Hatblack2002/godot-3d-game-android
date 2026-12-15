@@ -18,7 +18,7 @@ func _capture_main_scene() -> void:
     # generous timeout) before shooting, so vegetation always appears.
     var vegetation := world.get_node_or_null("VegetationField")
     if vegetation != null and vegetation.has_method("wait_built"):
-        await vegetation.wait_built(1500)
+        await vegetation.call("wait_built", 1500)
     for frame in range(60):
         await process_frame
     if not _save_shot(MAIN_PATH):

@@ -30,14 +30,14 @@ The build #43 report wrongly described the peaks as gray rock. The owner rejecte
 - Yellow pixels (hue 40-75 deg, saturation > 0.45, value > 0.55): 3.6% of the frame, mean RGB (197, 201, 105) — near-white brightness with red ~ green and half-blue: lemon yellow, not rock gray.
 - Hue histogram: 64% of all frame pixels sit in the 30-60 degree (olive/yellow) buckets; only 20.5% are genuinely green.
 
-Root cause chain (all four factors the owner asked to audit):
+Root cause chain (all four factors the owner asked to audit), with per-texture color measured by the CI color audit:
 
-1. **Grass001 albedo is olive, not lush green** (mean hue ~55-65 deg). It is the dominant texture over gentle slopes and around highland, and dominates the blend even at 25-50% weight because the normalized weights keep grass visible until rock/soil hold >= 75%.
-2. **Sun 1.45 (Main.tscn) x exposure 1.15 (environment) = 1.67x overbright** pushed that olive albedo to near-clipping brightness, which reads as saturated lemon yellow after Filmic tonemap.
-3. **No albedo correction in the shader**: the sRGB albedo was used raw; nothing desaturated it or steered its hue.
-4. Rock063 itself is gray (the rock class signature 4.7-5% matches its expected coverage); the yellow the owner saw at the "peaks" was the grass side of the blend plus the olive mean, not the rock texture.
+1. **Rock063 albedo is tan/olive, not gray: mean RGB (129,120,49), hue 53 deg, saturation 0.62** (TEXTURE_COLOR audit, CI). Highland and steep slopes are dominated by rock weight, so the peaks really were rendering this tan rock under an overbright sun. This is the main yellow source at the peaks, exactly where the owner looked.
+2. **Grass001 albedo is olive-green: mean RGB (68,92,40), hue 87 deg, saturation 0.56.** It contributes the olive tone on gentle slopes and mid-ground blends.
+3. **Sun 1.45 (Main.tscn) x exposure 1.15 (environment) = 1.67x overbright** pushed those albedos to near-clipping brightness, which reads as saturated lemon yellow after Filmic tonemap.
+4. **No albedo correction in the shader**: the sRGB albedo was used raw; nothing desaturated it or steered its hue.
 
-Fixes applied in the same commit as this diagnosis: sun 1.05, exposure 1.0, per-material `grade()` desaturation+tint in `terrain_splat.gdshader` (grass 0.80 sat with green tint, soil 0.78 warm tint, rock 0.45 neutral gray), plus a NEON pixel-class gate (max 2.0%) in `tests/validate_capture_quality.py` whose tierra signature now requires r-g >= 15 (lemon has r ~ g). Verified: run against the build #43 capture, the new test reports neon = 11.1% in the terrain band and FAILS; tierra without the fix = 0.6%.
+Fixes applied in the same commit as this diagnosis: sun 1.05, exposure 1.0, per-material `grade()` desaturation+tint in `terrain_splat.gdshader` (grass 0.80 sat with green tint, soil 0.78 warm tint, **rock 0.45 sat neutral tint — this is what turns the tan Rock063 into natural gray rock**), plus a NEON pixel-class gate (max 2.0%) in `tests/validate_capture_quality.py` whose tierra signature now requires r-g >= 15 (lemon has r ~ g). Verified: run against the build #43 capture, the new test reports neon = 11.1% in the terrain band and FAILS; tierra without the fix = 0.6%. Raw-texture audit gate: any Color map with mean saturation > 0.80 fails, Rock063 > 0.75 fails; enforcement of the final look is the capture-level NEON gate.
 
 ## Vegetation and world extent (owner order, build #43 review)
 

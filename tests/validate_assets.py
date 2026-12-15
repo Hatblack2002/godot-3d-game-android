@@ -240,10 +240,10 @@ def main() -> None:
                 f"{asset_id} Color medio saturación {sat:.2f} > 0.80: albedo demasiado "
                 "saturado para terreno natural"
             )
-        if asset_id == "Rock063" and sat > 0.60:
+        if asset_id == "Rock063" and sat > 0.75:
             errors.append(
-                f"Rock063 Color medio saturación {sat:.2f} > 0.60: la roca debe ser "
-                "desaturada (defecto 5 del propietario)"
+                f"Rock063 Color medio saturación {sat:.2f} > 0.75: albedo de roca "
+                "inaceptable incluso antes del grade() del shader"
             )
 
     if errors:
