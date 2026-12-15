@@ -35,7 +35,7 @@ func _create_terrain() -> void:
             _add_vertex(surface, p10)
             _add_vertex(surface, p01)
             _add_vertex(surface, p11)
-    surface.generate_tangents()
+    # Triplanar shader samples in world space; tangent generation requires UVs and is unnecessary.
     var terrain := MeshInstance3D.new()
     terrain.name = "PhotographicTriplanarTerrain"
     terrain.mesh = surface.commit()
