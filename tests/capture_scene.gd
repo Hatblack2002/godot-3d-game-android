@@ -28,8 +28,11 @@ func _capture_main_scene() -> void:
     var ground_height := 0.0
     if world.has_method("_height"):
         ground_height = world.call("_height", 0.0, 6.0)
-    camera.position = Vector3(0.0, ground_height + 2.0, 6.0)
-    camera.rotation = Vector3(-0.12, 0.0, 0.0)
+    # Pitch down toward the near ground so the shot shows the material blend
+    # (grass, soil patches) a few meters ahead instead of distant hills
+    # (build #40 closeup inspection).
+    camera.position = Vector3(0.0, ground_height + 2.4, 6.0)
+    camera.rotation = Vector3(-0.32, 0.0, 0.0)
     for frame in range(45):
         await process_frame
     if _save_shot(CLOSEUP_PATH):

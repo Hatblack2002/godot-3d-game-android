@@ -33,7 +33,9 @@ void fragment() {
     // patches on flat ground so soil is clearly recognizable next to grass.
     float patch = 0.5 + 0.5 * sin(world_pos.x * 0.085 + sin(world_pos.z * 0.131) * 1.9)
                       * sin(world_pos.z * 0.071 + sin(world_pos.x * 0.107) * 1.6);
-    float rock_w = clamp(smoothstep(0.24, 0.62, slope) * 0.85 + highland * 0.5, 0.0, 0.92);
+    // Highlands carry a strong rock weight so peaks read clearly as rock, not
+    // as a brown tint over grass (build #40 inspection).
+    float rock_w = clamp(smoothstep(0.24, 0.62, slope) * 0.85 + highland * 0.78, 0.0, 0.94);
     float soil_w = (1.0 - smoothstep(0.18, 0.58, slope)) * mix(0.08, 0.6, patch);
     float grass_w = max(0.0, 1.0 - rock_w - soil_w);
     vec3 weights = vec3(grass_w, soil_w, rock_w);
