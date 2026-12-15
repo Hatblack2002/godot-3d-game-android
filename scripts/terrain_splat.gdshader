@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D grass_color : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D grass_normal : hint_roughness_normal, filter_linear_mipmap, repeat_enable;
@@ -41,14 +41,10 @@ void fragment() {
     vec3 weights = vec3(grass_w, soil_w, rock_w);
     weights /= max(weights.x + weights.y + weights.z, 0.0001);
 
-    // Two triplanar frequencies add macro variation without introducing generated textures.
-    float macro_scale = texture_scale * 0.63;
-    vec3 grass = mix(tri_sample(grass_color, world_pos, n, texture_scale).rgb,
-                     tri_sample(grass_color, world_pos, n, macro_scale).rgb, 0.22);
-    vec3 soil = mix(tri_sample(soil_color, world_pos, n, texture_scale).rgb,
-                    tri_sample(soil_color, world_pos, n, macro_scale).rgb, 0.22);
-    vec3 rock = mix(tri_sample(rock_color, world_pos, n, texture_scale).rgb,
-                    tri_sample(rock_color, world_pos, n, macro_scale).rgb, 0.22);
+    // Three photographic color maps blended by slope and elevation.
+    vec3 grass = tri_sample(grass_color, world_pos, n, texture_scale).rgb;
+    vec3 soil = tri_sample(soil_color, world_pos, n, texture_scale).rgb;
+    vec3 rock = tri_sample(rock_color, world_pos, n, texture_scale).rgb;
     ALBEDO = grass * weights.x + soil * weights.y + rock * weights.z;
 
     float gr = tri_sample(grass_roughness, world_pos, n, texture_scale).r;

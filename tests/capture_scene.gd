@@ -11,16 +11,16 @@ func _capture_main_scene() -> void:
         return
     var instance := packed_scene.instantiate()
     root.add_child(instance)
-    await process_frame
-    await process_frame
+    # Allow shader compilation and scene settling before measuring/rendering.
+    for frame in range(90):
+        await process_frame
     var image := root.get_texture().get_image()
     if image.is_empty():
         push_error("Main scene viewport image is empty")
         quit(1)
         return
     var output_path := ProjectSettings.globalize_path("res://artifacts/main-scene.png")
-    var directory := output_path.get_base_dir()
-    DirAccess.make_dir_recursive_absolute(directory)
+    DirAccess.make_dir_recursive_absolute(output_path.get_base_dir())
     var error := image.save_png(output_path)
     if error != OK:
         push_error("Failed to save screenshot: %s" % error)

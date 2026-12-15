@@ -17,37 +17,50 @@ func _height(x: float, z: float) -> float:
     return height_noise.get_noise_2d(x, z) * 7.0 + height_noise.get_noise_2d(x * 2.1 + 40.0, z * 2.1 - 25.0) * 1.1
 
 func _create_terrain() -> void:
-    var surface := SurfaceTool.new()
-    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    # Indexed grid: 97x97 shared vertices, 96x96 quads, 18,432 triangles.
+    # Each face is wound clockwise when viewed from +Y; normals point upward.
+    var side := GRID + 1
+    var vertices := PackedVector3Array()
+    var normals := PackedVector3Array()
+    var indices := PackedInt32Array()
+    vertices.resize(side * side)
+    normals.resize(side * side)
+
+    for z in range(side):
+        for x in range(side):
+            var px := (float(x) / GRID - 0.5) * TERRAIN_SIZE
+            var pz := (float(z) / GRID - 0.5) * TERRAIN_SIZE
+            var index := z * side + x
+            vertices[index] = Vector3(px, _height(px, pz), pz)
+            var step := TERRAIN_SIZE / float(GRID) * 0.5
+            var dx := (_height(px + step, pz) - _height(px - step, pz)) / (step * 2.0)
+            var dz := (_height(px, pz + step) - _height(px, pz - step)) / (step * 2.0)
+            normals[index] = Vector3(-dx, 1.0, -dz).normalized()
+
     for z in range(GRID):
         for x in range(GRID):
-            var x0 := (float(x) / GRID - 0.5) * TERRAIN_SIZE
-            var x1 := (float(x + 1) / GRID - 0.5) * TERRAIN_SIZE
-            var z0 := (float(z) / GRID - 0.5) * TERRAIN_SIZE
-            var z1 := (float(z + 1) / GRID - 0.5) * TERRAIN_SIZE
-            var p00 := Vector3(x0, _height(x0, z0), z0)
-            var p10 := Vector3(x1, _height(x1, z0), z0)
-            var p01 := Vector3(x0, _height(x0, z1), z1)
-            var p11 := Vector3(x1, _height(x1, z1), z1)
-            _add_vertex(surface, p00)
-            _add_vertex(surface, p01)
-            _add_vertex(surface, p10)
-            _add_vertex(surface, p10)
-            _add_vertex(surface, p01)
-            _add_vertex(surface, p11)
-    # Triplanar shader samples in world space; tangent generation requires UVs and is unnecessary.
+            var i00 := z * side + x
+            var i10 := i00 + 1
+            var i01 := i00 + side
+            var i11 := i01 + 1
+            # The two triangles share the diagonal; no cracks or duplicated vertices.
+            indices.append_array(PackedInt32Array([i00, i01, i10, i10, i01, i11]))
+
+    var arrays := []
+    arrays.resize(Mesh.ARRAY_MAX)
+    arrays[Mesh.ARRAY_VERTEX] = vertices
+    arrays[Mesh.ARRAY_NORMAL] = normals
+    arrays[Mesh.ARRAY_INDEX] = indices
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
     var terrain := MeshInstance3D.new()
     terrain.name = "PhotographicTriplanarTerrain"
-    terrain.mesh = surface.commit()
+    terrain.mesh = mesh
     terrain.material_override = _create_splat_material()
     add_child(terrain)
-
-func _add_vertex(surface: SurfaceTool, point: Vector3) -> void:
-    var step := 0.5
-    var dx := (_height(point.x + step, point.z) - _height(point.x - step, point.z)) / (step * 2.0)
-    var dz := (_height(point.x, point.z + step) - _height(point.x, point.z - step)) / (step * 2.0)
-    surface.set_normal(Vector3(-dx, 1.0, -dz).normalized())
-    surface.add_vertex(point)
+    print("TERRAIN_MESH vertices=", vertices.size(), " triangles=", indices.size() / 3,
+        " indices=", indices.size(), " grid=", GRID, "x", GRID)
 
 func _load_map(asset_id: String, map_name: String) -> Texture2D:
     var path := "res://assets/ambientcg/%s/%s_%s.jpg" % [asset_id, asset_id, map_name]
@@ -86,6 +99,7 @@ func _create_sky() -> void:
     environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
     environment.tonemap_exposure = 1.0
     environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+    environment.fog_enabled = false
     var world_environment := WorldEnvironment.new()
     world_environment.environment = environment
     add_child(world_environment)
