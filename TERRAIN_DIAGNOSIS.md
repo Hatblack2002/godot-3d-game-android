@@ -13,7 +13,7 @@ The mesh is now explicitly wound upward and uses shared indexed vertices with fi
 - ORM channels: R = roughness, G = ambient occlusion, B = 255.
 - Planar projection is the default. Only steep rock surfaces use triplanar projection.
 - No second distance color scale; no normal-map texture reads in this mobile shader.
-- Static shader texture() call sites are capped at 12. The current branch has 12 call sites and a runtime worst case of 10 reads per pixel (six planar samples for grass/soil plus six triplanar rock samples, with the rock planar pair replaced by the triplanar path).
+- Static shader texture() call sites are capped at 12. The current branch has 9 textual texture() call sites in the shader source. Runtime worst case is 10 reads per pixel: four planar reads for grass/soil Color and ORM, plus six triplanar reads for steep-slope rock. The rock planar pair is skipped in that branch.
 
 ## Performance measurement
 
