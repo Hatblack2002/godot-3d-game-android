@@ -140,7 +140,10 @@ func _create_sky() -> void:
     # stays under ~20% haze, preserving the material color signatures.
     environment.fog_light_color = horizon_color
     environment.fog_density = 0.0042
-    environment.fog_sky_affect = 0.60
+    # The edge melt comes from fog color == sky horizon color, so a moderate
+    # sky affect is enough; 0.60 (build #47) turned even the upper sky gray
+    # (sky_total 0.0%, overcast look). 0.25 keeps a natural blue gradient.
+    environment.fog_sky_affect = 0.25
     var world_environment := WorldEnvironment.new()
     world_environment.environment = environment
     add_child(world_environment)

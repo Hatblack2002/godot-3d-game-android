@@ -192,8 +192,11 @@ def main() -> None:
     if not fog_color_match:
         errors.append("fog_light_color debe igualar el color del horizonte del cielo")
     sky_match = re.search(r"fog_sky_affect\s*=\s*([0-9.]+)", terrain)
-    if not sky_match or float(sky_match.group(1)) < 0.3:
-        errors.append("fog_sky_affect debe ser >= 0.3 para fundir cielo y terreno")
+    if not sky_match or float(sky_match.group(1)) < 0.15:
+        errors.append(
+            "fog_sky_affect debe ser >= 0.15 para fundir cielo y terreno sin "
+            "convertir el cielo entero en niebla (build #47: 0.60 dio sky_total 0%)"
+        )
     size_match = re.search(r"const\s+TERRAIN_SIZE\s*:=\s*([0-9.]+)", terrain)
     if not size_match or float(size_match.group(1)) < 300.0:
         errors.append("TERRAIN_SIZE debe ser >= 300 m para ocultar el borde del mundo")
