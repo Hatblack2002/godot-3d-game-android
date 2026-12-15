@@ -30,7 +30,7 @@ jobs:
         run: |
           test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-35;google_apis;x86_64"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
       - name: Install Godot 4.8 stable on cloud machine
@@ -78,7 +78,11 @@ jobs:
         run: |
           mkdir -p artifacts
           set -o pipefail
-          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ./Godot_v4.8-stable_linux.x86_64 --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --script res://tests/capture_scene.gd 2>&1 | tee capture.log
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ./Godot_v4.8-stable_linux.x86_64 --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/capture_scene.gd 2>&1 | tee capture.log
+          if grep -E "ERROR:|SCRIPT ERROR:" capture.log; then
+            echo "Godot reported errors while capturing the main scene."
+            exit 1
+          fi
           test -s artifacts/main-scene.png
           python3 - <<'PY'
           from PIL import Image, ImageStat
@@ -107,6 +111,32 @@ jobs:
             exit 1
           fi
           ls -lh "$APK"
+
+      - name: Install and launch APK on Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n godot-ci -k "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          "$ANDROID_HOME/emulator/emulator" -avd godot-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel on -memory 2048 > emulator.log 2>&1 &
+          adb wait-for-device
+          for attempt in $(seq 1 90); do
+            BOOTED=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            if [ "$BOOTED" = "1" ]; then break; fi
+            sleep 5
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          APK="build/android/android-3d-game-build-${GITHUB_RUN_NUMBER}.apk"
+          adb install "$APK"
+          adb logcat -c
+          adb shell monkey -p org.godotengine.android3dgame 1
+          sleep 25
+          adb shell pidof org.godotengine.android3dgame
+          adb logcat -d > android-logcat.txt
+          if grep -E "FATAL EXCEPTION|AndroidRuntime:.*(FATAL|Exception)|SCRIPT ERROR:|Godot Engine.*ERROR:" android-logcat.txt; then
+            echo "Android emulator reported an application startup error."
+            exit 1
+          fi
+          echo "Android emulator launch verified."
 
       - name: Upload verified screenshot
         if: always()
