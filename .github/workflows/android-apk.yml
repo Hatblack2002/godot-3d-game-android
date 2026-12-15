@@ -90,7 +90,7 @@ jobs:
           if image.width < 320 or image.height < 200:
               raise SystemExit(f"Screenshot dimensions too small: {image.size}")
           stats = ImageStat.Stat(image)
-          if max(stats.stddev) < 2.0 or max(stats.mean) < 5.0:
+          if max(stats.stddev) < 2.0 or max(stats.mean) < 8.0:
               raise SystemExit("Screenshot is blank or nearly black")
           colors = len(image.resize((160, 100)).getcolors(16000) or [])
           if colors < 20:
