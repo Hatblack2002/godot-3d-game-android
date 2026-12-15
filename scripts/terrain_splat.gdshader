@@ -64,19 +64,23 @@ void fragment() {
     // cores and basins. Build #51 showed the whole near field can be locally
     // steep (76-91% gray), so soil must not depend on where patches fall.
     float highland = smoothstep(4.5, 7.5, world_pos.y);
-    float lowland = 1.0 - smoothstep(-5.0, -1.5, world_pos.y);
-    float patch = 0.5 + 0.5 * sin(world_pos.x * 0.085 + sin(world_pos.z * 0.131) * 1.9)
-                      * sin(world_pos.z * 0.071 + sin(world_pos.x * 0.107) * 1.6);
-    float soil_core = smoothstep(0.55, 0.85, patch);
+    float lowland = 1.0 - smoothstep(-7.0, -3.5, world_pos.y);
+    // Soil cores every ~30 m (patch frequency sized so at least one core falls
+    // inside any 30-60 m view; #53 showed a smooth meadow with partial lowland
+    // renders as a neutral 50/50 blend, r-g ~ 0): cores at weight 0.94 keep
+    // the tierra signature, rings and deep basins add the rest.
+    float patch = 0.5 + 0.5 * sin(world_pos.x * 0.20 + sin(world_pos.z * 0.28) * 1.9)
+                      * sin(world_pos.z * 0.17 + sin(world_pos.x * 0.23) * 1.6);
+    float soil_core = smoothstep(0.60, 0.78, patch);
     float ring = smoothstep(0.10, 0.16, slope) * (1.0 - smoothstep(0.34, 0.46, slope));
     float rock_w = clamp(smoothstep(0.30, 0.50, slope) * 0.90 + highland * 0.95, 0.0, 0.96);
-    float soil_w = clamp(soil_core * 0.88 + lowland * 0.75 + ring * 0.92, 0.0, 0.92);
+    float soil_w = clamp(soil_core * 0.94 + lowland * 0.80 + ring * 0.90, 0.0, 0.94);
     float grass_w = max(0.0, 1.0 - rock_w - soil_w);
     vec3 weights = vec3(grass_w, soil_w, rock_w);
     weights /= max(weights.x + weights.y + weights.z, 0.0001);
     vec2 uv = world_pos.xz * texture_scale;
     vec3 grass = grade(texture(grass_color, uv).rgb, 0.80, vec3(0.88, 1.03, 0.80));
-    vec3 soil = grade(texture(soil_color, uv).rgb, 0.85, vec3(1.08, 0.92, 0.76));
+    vec3 soil = grade(texture(soil_color, uv).rgb, 0.92, vec3(1.10, 0.90, 0.72));
     vec4 rock_col = tri_sample(rock_color, world_pos, n, texture_scale);
     vec4 rock_orm_sample = tri_sample(rock_orm, world_pos, n, texture_scale);
     rock_col.rgb = grade(rock_col.rgb, 0.45, vec3(0.97, 0.99, 1.02));
