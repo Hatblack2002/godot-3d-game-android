@@ -90,8 +90,10 @@ func _create_sky() -> void:
     environment.background_mode = Environment.BG_SKY
     environment.sky = sky
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    environment.ambient_light_sky_contribution = 0.8
-    environment.ambient_light_energy = 1.0
+    # Lower ambient wash: the previous 0.8 contribution + 1.0 energy flattened the
+    # photographic materials into a pale veil in the build #39 capture.
+    environment.ambient_light_sky_contribution = 0.55
+    environment.ambient_light_energy = 0.65
     environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
     environment.tonemap_exposure = 1.0
     environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY

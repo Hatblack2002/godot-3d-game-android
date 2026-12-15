@@ -1,5 +1,5 @@
 extends Control
-const BUILD_VERSION := "0.2.0"
+const BUILD_VERSION := "0.3.0"
 var diagnostics_label: Label
 
 func _ready() -> void:

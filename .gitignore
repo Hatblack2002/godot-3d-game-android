@@ -1,0 +1,13 @@
+# CI workspace artifacts (never commit)
+artifacts/
+build/
+capture.log
+startup.log
+godot-version.txt
+godot.zip
+templates/
+templates.tpz
+.godot/
+BUILD_REPORT.md
+__pycache__/
+*.pyc

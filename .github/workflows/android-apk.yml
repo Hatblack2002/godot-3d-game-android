@@ -68,6 +68,10 @@ jobs:
         run: |
           python3 tests/validate_assets.py
 
+      - name: Validate mesh geometry, winding and normals
+        run: |
+          python3 tests/validate_mesh_geometry.py
+
       - name: Verify main scene starts without engine or script errors
         shell: bash
         run: |
@@ -124,14 +128,30 @@ jobs:
           fi
           ls -lh "$APK"
 
-      - name: Upload verified screenshot
+      - name: Generate project build report
+        if: always()
+        run: |
+          python3 tests/build_report.py
+          cat BUILD_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload verified screenshots and manifest
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: main-scene-screenshot-${{ github.run_number }}
           path: |
             artifacts/main-scene.png
+            artifacts/closeup-main-scene.png
             ASSETS_MANIFEST.md
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload project build report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-build-report-${{ github.run_number }}
+          path: BUILD_REPORT.md
           if-no-files-found: warn
           retention-days: 14
 

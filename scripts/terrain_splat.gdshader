@@ -8,7 +8,10 @@ uniform sampler2D rock_color : source_color, filter_linear_mipmap, repeat_enable
 uniform sampler2D grass_orm : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D soil_orm : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D rock_orm : hint_default_white, filter_linear_mipmap, repeat_enable;
-uniform float texture_scale = 1.7;
+// One repeat covers ~2.5 m of world space. With 1K maps this keeps minification
+// moderate at all distances; the previous 1.7 tiled every ~0.59 m and produced a
+// washed-out white speckle over the whole frame in the build #39 capture.
+uniform float texture_scale = 0.4;
 varying vec3 world_pos;
 varying vec3 world_nrm;
 void vertex() {
@@ -26,8 +29,12 @@ void fragment() {
     vec3 n = normalize(world_nrm);
     float slope = 1.0 - clamp(n.y, 0.0, 1.0);
     float highland = smoothstep(1.5, 6.0, world_pos.y);
-    float rock_w = clamp(smoothstep(0.28, 0.72, slope) * 0.82 + highland * 0.55, 0.0, 0.92);
-    float soil_w = (1.0 - smoothstep(0.18, 0.58, slope)) * (0.24 + highland * 0.32);
+    // Cheap analytic patch mask (zero texture reads): 10-25 m irregular dirt
+    // patches on flat ground so soil is clearly recognizable next to grass.
+    float patch = 0.5 + 0.5 * sin(world_pos.x * 0.085 + sin(world_pos.z * 0.131) * 1.9)
+                      * sin(world_pos.z * 0.071 + sin(world_pos.x * 0.107) * 1.6);
+    float rock_w = clamp(smoothstep(0.24, 0.62, slope) * 0.85 + highland * 0.5, 0.0, 0.92);
+    float soil_w = (1.0 - smoothstep(0.18, 0.58, slope)) * mix(0.08, 0.6, patch);
     float grass_w = max(0.0, 1.0 - rock_w - soil_w);
     vec3 weights = vec3(grass_w, soil_w, rock_w);
     weights /= max(weights.x + weights.y + weights.z, 0.0001);
@@ -36,7 +43,7 @@ void fragment() {
     vec3 soil = texture(soil_color, uv).rgb;
     vec3 rock;
     vec4 rock_orm_sample;
-    if (slope > 0.34) {
+    if (slope > 0.3) {
         rock = tri_sample(rock_color, world_pos, n, texture_scale).rgb;
         rock_orm_sample = tri_sample(rock_orm, world_pos, n, texture_scale);
     } else {
@@ -49,4 +56,5 @@ void fragment() {
     vec4 orm = grass_orm_sample * weights.x + soil_orm_sample * weights.y + rock_orm_sample * weights.z;
     ROUGHNESS = orm.r;
     AO = orm.g;
+    SPECULAR = 0.2;
 }
