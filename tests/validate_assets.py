@@ -47,8 +47,8 @@ else:
                 errors.append(f"Missing texture {path.relative_to(ROOT)}")
                 continue
             with Image.open(path) as image:
-                if image.size != (2048, 2048):
-                    errors.append(f"Wrong texture dimensions for {path.relative_to(ROOT)}: {image.size}")
+                if max(image.size) != 2048 or min(image.size) < 1024:
+                    errors.append(f"Not a valid 2K-JPG texture for {path.relative_to(ROOT)}: {image.size}")
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             if path.relative_to(ROOT).as_posix() not in manifest or digest not in manifest:
                 errors.append(f"Manifest SHA256/path mismatch for {path.relative_to(ROOT)}")

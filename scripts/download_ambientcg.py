@@ -69,11 +69,13 @@ for asset_id, page_url in SETS.items():
             output = folder / f"{asset_id}_{map_name}.jpg"
             output.write_bytes(archive.read(candidates[0]))
             with Image.open(output) as image:
-                if image.size != (2048, 2048):
-                    raise SystemExit(f"{output}: expected 2048x2048, got {image.size}")
+                if max(image.size) != 2048 or min(image.size) < 1024:
+                    raise SystemExit(f"{output}: expected ambientCG 2K-JPG (longest edge 2048, shortest edge at least 1024), got {image.size}")
+                dimensions = f"{image.width}x{image.height}"
             relative = output.relative_to(ROOT).as_posix()
             manifest += [f"## {asset_id} — {map_name}",
                          f"- File: `{relative}`",
+                         f"- Dimensions: `{dimensions}`",
                          f"- SHA256: `{sha256(output)}`",
                          f"- Page: {page_url}", f"- Direct ZIP: {direct_url}",
                          f"- License: {LICENSE}", ""]
