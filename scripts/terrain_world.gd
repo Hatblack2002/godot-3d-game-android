@@ -62,7 +62,17 @@ func _create_splat_material() -> ShaderMaterial:
     var material := ShaderMaterial.new()
     material.shader = MATERIAL_SHADER
     for asset_id in ["Grass001", "Ground048", "Rock063"]:
-        var prefix := {"Grass001": "grass", "Ground048": "soil", "Rock063": "rock"}[asset_id]
+        var prefix: String
+        match asset_id:
+            "Grass001":
+                prefix = "grass"
+            "Ground048":
+                prefix = "soil"
+            "Rock063":
+                prefix = "rock"
+            _:
+                push_error("Unknown terrain material: " + asset_id)
+                continue
         material.set_shader_parameter(prefix + "_color", _load_map(asset_id, "Color"))
         material.set_shader_parameter(prefix + "_orm", _load_map(asset_id, "ORM"))
     return material
