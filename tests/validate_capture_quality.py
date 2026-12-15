@@ -1,130 +1,116 @@
 #!/usr/bin/env python3
 """Pruebas de calidad visual de la captura exigidas por el propietario (Fase 2).
 
-1. Granulado/varianza local: mide la varianza local de alta frecuencia de la
-   region de terreno y la fraccion de puntos casi-blancos de aliasing, y falla
-   si superan sus umbrales. Calibrado con capturas reales:
-   - build #39 (granulada): puntos casi-blancos 4.78% (cutoff 630), varianza local 3.88
-   - build #40: 0.01% / 4.29    - build #41: 0.05% / 4.36
-   El detector de puntos blancos es el gate real del granulado (el moteado de #39
-   era aliasing casi blanco); la varianza local queda como gate de regresion gruesa.
-   El cutoff 630 evita falsos positivos con roca clara a pleno sol.
-2. Clases de material: clasifica los pixeles del terreno en familias de color
-   (verde= hierba, tierra= tierra, gris= roca, cielo_niebla, otro) y exige al
-   menos 3 clases de material con cobertura >= 3.5% cada una. En #39/#40/#41 la
-   familia verde cubria 94-100% y tierra/gris ~0%: con un solo material visible
-   esta prueba debe fallar.
+1. Granulado (varianza local): media de |pixel - promedio vecinal 5 puntos| a
+   RESOLUCION COMPLETA en la region de terreno. Calibrado con capturas reales:
+   - build #39 (granulada): 10.94    - #40: 11.93    - #41: 11.99
+   - build #42 (mipmaps + anisotropico): 2.44
+   El grano fino a escala de pixel se destruye al reducir la imagen: por eso la
+   medida debe tomarse a resolucion completa. Limite 4.0 con margen en ambas
+   direcciones (limpias ~2.4, granuladas ~11-12).
+2. Clases de material: tres firmas de color en la region de terreno, cada una
+   con cobertura minima:
+   - verde (hierba): g >= r+12 y g >= b+30, >= 8%   (#39: 98.5%, #42: 20.4%)
+   - tierra (tierra calida): r >= g y r-b >= 30, >= 8%   (#41: 0.5%, #42: 37.0%)
+   - gris (roca desaturada): max-min <= 28 y 200 <= r+g+b <= 520, >= 5%
+     (#41: 0.8%, #42: 10.7%)
+   Las capturas con un solo material visible (#39/#40/#41) solo cumplen la firma
+   verde y deben fallar.
 
-Region de terreno: filas 120-360 de la imagen reducida a 640x360 (dos tercios
-inferiores, el HUD oscuro queda fuera).
+Region de terreno: filas 240-710 de la imagen original 1280x720 (el HUD oscuro,
+arriba a la izquierda, queda fuera de esa banda).
 """
 from pathlib import Path
 import sys
 
 from PIL import Image
 
-TERRAIN_TOP = 120  # fila inicial de la region de terreno en 640x360
-W, H = 640, 360
+TERRAIN_TOP_FULL = 240   # fila inicial de terreno en la imagen completa (sin HUD)
+W_FULL, H_FULL = 1280, 720
 
-WHITE_SUM_CUTOFF = 630     # r+g+b > 630 ~ pixel casi blanco (promedio > 210)
-WHITE_SPECKLE_LIMIT = 3.0  # % maximo; #39 tenia 4.78% (cutoff 630), limpias 0.01-0.05%
-LOCAL_VAR_LIMIT = 6.5      # media |px - promedio vecinal 5 ptos|; limpias 4.3-4.4
+LOCAL_VAR_LIMIT = 4.0    # resolucion completa: limpias ~2.4, granuladas ~11-12
 
-MATERIAL_MIN_COVERAGE = 3.5  # % minimo por clase de material (verde/tierra/gris)
-
-
-def _terrain_pixels(image: Image.Image):
-    resized = image.convert("RGB").resize((W, H))
-    return list(resized.getdata())
+VERDE_MIN = 8.0
+TIERRA_MIN = 8.0
+GRIS_MIN = 5.0
 
 
-def _metrics(pixels) -> dict:
-    gray = [(r + g + b) / 3.0 for r, g, b in pixels]
+def _fullres_local_variance(image: Image.Image) -> float:
+    gray = list(image.convert("L").getdata())
+    w, h = image.size
+    total = 0.0
+    count = 0
+    for y in range(TERRAIN_TOP_FULL, h - 10, 2):
+        for x in range(10, w - 10, 2):
+            i = y * w + x
+            neigh = (gray[i - 1] + gray[i + 1] + gray[i - w] + gray[i + w] + gray[i]) / 5.0
+            total += abs(gray[i] - neigh)
+            count += 1
+    return total / count
+
+
+def _material_classes(image: Image.Image) -> dict:
+    resized = image.convert("RGB").resize((640, 360))
+    pixels = list(resized.getdata())
+    w = 640
+    counts = {"verde": 0, "tierra": 0, "gris": 0}
     n = 0
-    white = 0
-    var_sum = 0.0
-    for y in range(TERRAIN_TOP, H - 1):
-        row = y * W
-        for x in range(1, W - 1):
-            i = row + x
+    for y in range(120, 360):
+        for x in range(w):
+            r, g, b = pixels[y * w + x]
             n += 1
-            r, g, b = pixels[i]
-            if r + g + b > WHITE_SUM_CUTOFF:
-                white += 1
-            neigh = (gray[i - 1] + gray[i + 1] + gray[i - W] + gray[i + W] + gray[i]) / 5.0
-            var_sum += abs(gray[i] - neigh)
-    return {
-        "white_speckle_pct": 100.0 * white / n,
-        "local_variance": var_sum / n,
-    }
-
-
-def _material_classes(pixels) -> dict:
-    fam = {"verde": 0, "tierra": 0, "gris": 0, "cielo_niebla": 0, "otro": 0}
-    n = 0
-    for y in range(TERRAIN_TOP, H):
-        row = y * W
-        for x in range(W):
-            r, g, b = pixels[row + x]
-            n += 1
-            if (b - g) > 6 and (b - r) > 14:
-                fam["cielo_niebla"] += 1
-            elif g > r + 8 and g >= b:
-                fam["verde"] += 1
-            elif r > g and r >= b and (r - b) > 15:
-                fam["tierra"] += 1
-            elif abs(r - g) <= 14 and abs(g - b) <= 14:
-                fam["gris"] += 1
-            else:
-                fam["otro"] += 1
-    return {k: 100.0 * v / n for k, v in fam.items()}
+            mx = max(r, g, b)
+            mn = min(r, g, b)
+            s = r + g + b
+            if g >= r + 12 and g >= b + 30:
+                counts["verde"] += 1
+            if r >= g and (r - b) >= 30:
+                counts["tierra"] += 1
+            if (mx - mn) <= 28 and 200 <= s <= 520:
+                counts["gris"] += 1
+    return {k: 100.0 * v / n for k, v in counts.items()}
 
 
 def main() -> None:
     path = Path(sys.argv[1] if len(sys.argv) > 1 else "artifacts/main-scene.png")
     image = Image.open(path)
-    pixels = _terrain_pixels(image)
+    if image.size != (W_FULL, H_FULL):
+        raise SystemExit(f"FAIL: se esperaba captura 1280x720, se obtuvo {image.size}")
 
-    m = _metrics(pixels)
-    classes = _material_classes(pixels)
-    print(
-        f"GRANULATION_METRICS white_speckle={m['white_speckle_pct']:.2f}% "
-        f"(limite {WHITE_SPECKLE_LIMIT}%) local_variance={m['local_variance']:.2f} "
-        f"(limite {LOCAL_VAR_LIMIT})"
-    )
+    variance = _fullres_local_variance(image)
+    classes = _material_classes(image)
+    print(f"GRANULATION_METRICS local_variance_fullres={variance:.2f} (limite {LOCAL_VAR_LIMIT})")
     print(
         "MATERIAL_CLASSES " + " ".join(f"{k}={v:.1f}%" for k, v in classes.items())
+        + f" (minimos: verde {VERDE_MIN}%, tierra {TIERRA_MIN}%, gris {GRIS_MIN}%)"
     )
 
     failures = []
-    if m["white_speckle_pct"] > WHITE_SPECKLE_LIMIT:
+    if variance > LOCAL_VAR_LIMIT:
         failures.append(
-            f"Granulado: {m['white_speckle_pct']:.2f}% de puntos casi-blancos en el terreno "
-            f"(limite {WHITE_SPECKLE_LIMIT}%; el build #39 fallido tenia 4.78% al cutoff 630)"
-        )
-    if m["local_variance"] > LOCAL_VAR_LIMIT:
-        failures.append(
-            f"Varianza local de alta frecuencia {m['local_variance']:.2f} > {LOCAL_VAR_LIMIT}"
+            f"Granulado: varianza local a resolucion completa {variance:.2f} > {LOCAL_VAR_LIMIT} "
+            "(los builds granulados #39/#40/#41 median 10.9-12.0; con mipmaps+aniso, 2.44)"
         )
 
-    material_families = ["verde", "tierra", "gris"]
-    present = [k for k in material_families if classes[k] >= MATERIAL_MIN_COVERAGE]
+    present = []
+    if classes["verde"] >= VERDE_MIN:
+        present.append("verde")
+    if classes["tierra"] >= TIERRA_MIN:
+        present.append("tierra")
+    if classes["gris"] >= GRIS_MIN:
+        present.append("gris")
     if len(present) < 3:
         failures.append(
             "Solo se reconocen "
             + (", ".join(present) if present else "ninguna")
-            + " clases de material (verde/tierra/gris) con cobertura >= "
-            f"{MATERIAL_MIN_COVERAGE}%: se requieren las 3 (medido: "
-            + ", ".join(f"{k}={classes[k]:.1f}%" for k in material_families)
-            + ")"
+            + " clases de material: se requieren verde >= 8%, tierra >= 8% y gris >= 5% "
+            "(medido: " + ", ".join(f"{k}={classes[k]:.1f}%" for k in ("verde", "tierra", "gris")) + ")"
         )
 
     if failures:
         print("\n".join(failures), file=sys.stderr)
         raise SystemExit(1)
-    print(
-        "PASS: granulado bajo el umbral y 3 clases de material reconocibles en el terreno."
-    )
+    print("PASS: granulado bajo el umbral y 3 clases de material reconocibles en el terreno.")
 
 
 if __name__ == "__main__":

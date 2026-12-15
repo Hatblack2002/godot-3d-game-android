@@ -16,7 +16,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from validate_assets import shader_texture_analysis  # noqa: E402
-from validate_capture_quality import _material_classes, _metrics  # noqa: E402
+from validate_capture_quality import _fullres_local_variance, _material_classes  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -100,19 +100,18 @@ def main() -> None:
             f"- Principal {m['size'][0]}x{m['size'][1]}: cielo {m['sky']:.1%}, terreno en tercio "
             f"inferior {m['ground_bottom']:.1%}, brillo {m['brightness']:.0f} ({capture_state})"
         )
-        q_pixels = list(Image.open(main_png).convert("RGB").resize((640, 360)).getdata())
-        q = _metrics(q_pixels)
-        cls = _material_classes(q_pixels)
-        granulation_state = "VERDE" if (q["white_speckle_pct"] <= 3.0 and q["local_variance"] <= 6.5) else "ROJO"
+        q = _fullres_local_variance(Image.open(main_png))
+        cls = _material_classes(Image.open(main_png))
+        granulation_state = "VERDE" if q <= 4.0 else "ROJO"
         lines.append(
-            f"- Granulado: puntos casi-blancos {q['white_speckle_pct']:.2f}% (limite 3%), "
-            f"varianza local {q['local_variance']:.2f} (limite 6.5) ({granulation_state})"
+            f"- Granulado: varianza local a resolucion completa {q:.2f} (limite 4.0; "
+            f"builds granulados: 10.9-12.0) ({granulation_state})"
         )
-        materials_ok = sum(1 for k in ("verde", "tierra", "gris") if cls[k] >= 3.5)
+        materials_ok = sum(1 for k, lim in (("verde", 8.0), ("tierra", 8.0), ("gris", 5.0)) if cls[k] >= lim)
         materials_state = "VERDE" if materials_ok == 3 else "ROJO"
         lines.append(
             f"- Clases de material: verde {cls['verde']:.1f}%, tierra {cls['tierra']:.1f}%, "
-            f"gris {cls['gris']:.1f}% - {materials_ok}/3 con cobertura >= 3.5% ({materials_state})"
+            f"gris {cls['gris']:.1f}% - {materials_ok}/3 sobre sus minimos ({materials_state})"
         )
         if closeup_png.is_file():
             c = image_metrics(closeup_png)

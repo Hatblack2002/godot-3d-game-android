@@ -33,12 +33,12 @@ void fragment() {
     // belt. Weights reach >=0.75 so each zone keeps its own photographic hue:
     // build #41 inspection showed linear blends keep green until the dominant
     // texture holds at least 75 percent of the weight.
-    float highland = smoothstep(1.0, 3.2, world_pos.y);
-    float lowland = 1.0 - smoothstep(-2.4, -0.2, world_pos.y);
+    float highland = smoothstep(0.9, 2.8, world_pos.y);
+    float lowland = 1.0 - smoothstep(-3.0, -0.9, world_pos.y);
     float patch = 0.5 + 0.5 * sin(world_pos.x * 0.085 + sin(world_pos.z * 0.131) * 1.9)
                       * sin(world_pos.z * 0.071 + sin(world_pos.x * 0.107) * 1.6);
     float rock_w = clamp(smoothstep(0.08, 0.22, slope) * 0.95 + highland * 0.95, 0.0, 0.96);
-    float soil_w = (1.0 - smoothstep(0.12, 0.35, slope)) * clamp(mix(0.12, 0.70, patch) + lowland * 0.65, 0.0, 0.88);
+    float soil_w = (1.0 - smoothstep(0.12, 0.35, slope)) * clamp(mix(0.10, 0.45, patch) + lowland * 0.55, 0.0, 0.82);
     float grass_w = max(0.0, 1.0 - rock_w - soil_w);
     vec3 weights = vec3(grass_w, soil_w, rock_w);
     weights /= max(weights.x + weights.y + weights.z, 0.0001);
