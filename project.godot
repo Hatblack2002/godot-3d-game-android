@@ -22,3 +22,4 @@ window/stretch/mode="canvas_items"
 renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"
 textures/default_filters/use_nearest_mipmap_filter=true
+textures/vram_compression/import_etc2_astc=true
