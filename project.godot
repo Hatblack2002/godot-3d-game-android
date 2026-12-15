@@ -19,8 +19,15 @@ window/handheld/orientation=0
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[importer_defaults]
+
+texture={
+"mipmaps/generate": true
+}
+
 [rendering]
 
 renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"
+textures/default_filters/anisotropic_filtering_level=8
 textures/vram_compression/import_etc2_astc=true

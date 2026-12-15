@@ -14,9 +14,10 @@ fov = 62.0
 far = 500.0
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-rotation = Vector3(-0.92, -0.58, 0)
-light_energy = 1.25
+rotation = Vector3(-0.72, -0.58, 0)
+light_energy = 1.45
 shadow_enabled = true
+shadow_blur = 0.7
 directional_shadow_max_distance = 150.0
 directional_shadow_mode = 1
 

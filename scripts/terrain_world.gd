@@ -79,10 +79,10 @@ func _create_splat_material() -> ShaderMaterial:
     return material
 func _create_sky() -> void:
     var sky_material := ProceduralSkyMaterial.new()
-    sky_material.sky_top_color = Color(0.20, 0.43, 0.68)
-    sky_material.sky_horizon_color = Color(0.78, 0.86, 0.92)
-    sky_material.ground_bottom_color = Color(0.22, 0.25, 0.20)
-    sky_material.ground_horizon_color = Color(0.55, 0.61, 0.55)
+    sky_material.sky_top_color = Color(0.12, 0.34, 0.65)
+    sky_material.sky_horizon_color = Color(0.74, 0.83, 0.90)
+    sky_material.ground_bottom_color = Color(0.20, 0.22, 0.17)
+    sky_material.ground_horizon_color = Color(0.52, 0.56, 0.50)
     sky_material.sun_angle_max = 18.0
     var sky := Sky.new()
     sky.sky_material = sky_material
@@ -90,17 +90,17 @@ func _create_sky() -> void:
     environment.background_mode = Environment.BG_SKY
     environment.sky = sky
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    # Lower ambient wash: the previous 0.8 contribution + 1.0 energy flattened the
-    # photographic materials into a pale veil in the build #39 capture.
-    environment.ambient_light_sky_contribution = 0.55
-    environment.ambient_light_energy = 0.65
+    # Strong directional contrast per owner review: the ambient was still
+    # washing materials into a pale veil; sun and exposure now carry the light.
+    environment.ambient_light_sky_contribution = 0.40
+    environment.ambient_light_energy = 0.55
     environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-    environment.tonemap_exposure = 1.0
+    environment.tonemap_exposure = 1.15
     environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
     environment.fog_enabled = true
     environment.fog_light_color = Color(0.70, 0.78, 0.82)
     environment.fog_density = 0.0012
-    environment.fog_sky_affect = 0.15
+    environment.fog_sky_affect = 0.08
     var world_environment := WorldEnvironment.new()
     world_environment.environment = environment
     add_child(world_environment)

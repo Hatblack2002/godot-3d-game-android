@@ -154,7 +154,7 @@ def main() -> None:
         "soil_orm",
         "rock_orm",
         "tri_sample",
-        "slope > 0.3",
+        "slope > 0.1",
     ):
         if token not in shader_text:
             errors.append(f"Shader sin el token requerido: {token}")
