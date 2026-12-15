@@ -8,14 +8,19 @@
    El grano fino a escala de pixel se destruye al reducir la imagen: por eso la
    medida debe tomarse a resolucion completa. Limite 4.0 con margen en ambas
    direcciones (limpias ~2.4, granuladas ~11-12).
-2. Clases de material: tres firmas de color en la region de terreno, cada una
-   con cobertura minima:
-   - verde (hierba): g >= r+12 y g >= b+30, >= 8%   (#39: 98.5%, #42: 20.4%)
-   - tierra (tierra calida): r >= g y r-b >= 30, >= 8%   (#41: 0.5%, #42: 37.0%)
-   - gris (roca desaturada): max-min <= 28 y 200 <= r+g+b <= 520, >= 5%
-     (#41: 0.8%, #42: 10.7%)
-   Las capturas con un solo material visible (#39/#40/#41) solo cumplen la firma
-   verde y deben fallar.
+2. Clases de material: firmas de color en la region de terreno, cada una con
+   cobertura minima. Correccion exigida tras el build #43 (cumbres amarillo
+   limon, RGB medio 197,201,105):
+   - verde (hierba): g >= r+12 y g >= b+30, >= 8%
+   - tierra (marron calido): r >= g, r-g >= 15 y 30 <= r-b <= 150, >= 8%.
+     El limitador r-g >= 15 excluye el amarillo limon (r ~ g) y el tope
+     r-b <= 150 excluye el amarillo saturado a pleno brillo.
+   - gris (roca DESATURADA): max-min <= 28 y 200 <= r+g+b <= 520, >= 5%.
+     La roca debe conservar su firma gris neutra: si la roca se tiñe, esta
+     clase cae por debajo del minimo y la prueba falla.
+   - NEON (amarillo limon antinatural): r > 170, g > 170, b < 130,
+     |r-g| < 30 y r-b > 80. Cobertura maxima 2.0%. La captura #43 medía 3.6%
+     de pixeles con media RGB (197,201,105): esa firma debe desaparecer.
 
 Region de terreno: filas 240-710 de la imagen original 1280x720 (el HUD oscuro,
 arriba a la izquierda, queda fuera de esa banda).
@@ -33,6 +38,7 @@ LOCAL_VAR_LIMIT = 4.0    # resolucion completa: limpias ~2.4, granuladas ~11-12
 VERDE_MIN = 8.0
 TIERRA_MIN = 8.0
 GRIS_MIN = 5.0
+NEON_MAX = 2.0
 
 
 def _fullres_local_variance(image: Image.Image) -> float:
@@ -53,7 +59,7 @@ def _material_classes(image: Image.Image) -> dict:
     resized = image.convert("RGB").resize((640, 360))
     pixels = list(resized.getdata())
     w = 640
-    counts = {"verde": 0, "tierra": 0, "gris": 0}
+    counts = {"verde": 0, "tierra": 0, "gris": 0, "neon": 0}
     n = 0
     for y in range(120, 360):
         for x in range(w):
@@ -64,10 +70,12 @@ def _material_classes(image: Image.Image) -> dict:
             s = r + g + b
             if g >= r + 12 and g >= b + 30:
                 counts["verde"] += 1
-            if r >= g and (r - b) >= 30:
+            if r >= g and (r - g) >= 15 and 30 <= (r - b) <= 150:
                 counts["tierra"] += 1
             if (mx - mn) <= 28 and 200 <= s <= 520:
                 counts["gris"] += 1
+            if r > 170 and g > 170 and b < 130 and abs(r - g) < 30 and (r - b) > 80:
+                counts["neon"] += 1
     return {k: 100.0 * v / n for k, v in counts.items()}
 
 
@@ -82,7 +90,8 @@ def main() -> None:
     print(f"GRANULATION_METRICS local_variance_fullres={variance:.2f} (limite {LOCAL_VAR_LIMIT})")
     print(
         "MATERIAL_CLASSES " + " ".join(f"{k}={v:.1f}%" for k, v in classes.items())
-        + f" (minimos: verde {VERDE_MIN}%, tierra {TIERRA_MIN}%, gris {GRIS_MIN}%)"
+        + f" (minimos: verde {VERDE_MIN}%, tierra {TIERRA_MIN}%, gris {GRIS_MIN}%; "
+        + f"maximo neon {NEON_MAX}%)"
     )
 
     failures = []
@@ -106,11 +115,17 @@ def main() -> None:
             + " clases de material: se requieren verde >= 8%, tierra >= 8% y gris >= 5% "
             "(medido: " + ", ".join(f"{k}={classes[k]:.1f}%" for k in ("verde", "tierra", "gris")) + ")"
         )
+    if classes["neon"] > NEON_MAX:
+        failures.append(
+            f"NEON: {classes['neon']:.1f}% de pixeles amarillo limon saturado "
+            f"(> {NEON_MAX:.1f}% maximo; la captura #43 media 3.6% con RGB "
+            "(197,201,105)). Bajar saturacion/exposicion hasta tonos naturales."
+        )
 
     if failures:
         print("\n".join(failures), file=sys.stderr)
         raise SystemExit(1)
-    print("PASS: granulado bajo el umbral y 3 clases de material reconocibles en el terreno.")
+    print("PASS: granulado bajo el umbral, 3 clases de material y sin amarillo neon.")
 
 
 if __name__ == "__main__":

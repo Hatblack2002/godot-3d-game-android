@@ -81,6 +81,57 @@ El usuario confirmó que el build 9 funcionó en su teléfono. No volver a pedir
 - El usuario medirá FPS reales en Android. Solicitar/recibir esa medición cuando exista un APK candidato que haya pasado las pruebas visuales.
 - No declarar rendimiento móvil aprobado sin medición real.
 
+### Vegetación (integrada por orden del propietario, antes en Fase 4)
+
+Orden del propietario tras el build #43: la siguiente captura debe mostrar árboles,
+vegetación y flores colocados con un plugin de Godot.
+
+- **Plugin elegido: ProtonScatter 4.2.0 (HungryProton, licencia MIT).** Revisión de
+  candidatos: Godot-Biomes (wojtekpil) es Godot 3 (`tool`, `export (X)`) y no
+  compatible con 4.8; ProtonScatter es Godot 4, soporta generación en runtime
+  (`enable_updates_in_game`, `force_rebuild_on_load`), instancia con MultiMesh y
+  proyecta al terreno por física (`Project On Colliders`) con filtro de pendiente
+  (`max_slope`), que es lo que exige un mapa infinito por parámetros.
+- Vendido en `addons/proton_scatter` (sin demos ni tests, 1.7 MB) y habilitado en
+  `project.godot`.
+- Integración runtime: `scripts/vegetation_field.gd` construye 8 nodos ProtonScatter
+  (pino, frondoso, arbusto, flores blanca/amarilla/roja, mata de hierba, roca) con
+  pila `Create Inside (Random) -> Project On Colliders (ray_length 45, max_slope
+  por tipo) -> Randomize Transforms (giro Y 360°, escala ±)`. Semillas fijas:
+  colocación determinista y reproducible en CI.
+- El terreno expone `StaticBody3D` con trimesh (`create_trimesh_shape`) para que la
+  proyección por raycasts funcione (el plugin ignora MeshInstance3D sin colisión).
+- Prototipos: `scripts/vegetation_prototypes.gd`, mallas procedurales propias de
+  baja poligonización (pino ~78 tris, frondoso ~228, arbusto ~128, flor ~30, mata
+  ~24, roca ~70). Sin descargas externas: cero riesgo de licencia o red.
+- Presupuesto: ~2.100 instancias, ~150 mil triángulos, 1 MultiMesh por campo
+  (`use_chunks = false`); flores y matas sin sombras para móvil.
+- Puertas nuevas: `tests/validate_vegetation.py` (plugin vendido/habilitado,
+  integración física, VEGETATION_STATS con mínimos por campo, captura publicada)
+  y captura dedicada `vegetation-main-scene.png` como artefacto de Actions.
+
+### Parámetros de iluminación y niebla (investigación documentada)
+
+Aplicados tras el diagnóstico del amarillo limón del build #43 (píxeles de cumbre
+con RGB medio 197,201,105 = hierba oliva sobreexpuesta):
+
+- **Sol:** `light_energy` 1.45 -> **1.05**. La luz direccional de exteriores en
+  Godot 4 funciona alrededor de 1.0 con tonemap Filmic (documentación
+  "Environment and post-processing": docs.godotengine.org; tutoriales
+  "Realistic lighting in Godot 4", forum.godotengine.org).
+- **Exposición:** `tonemap_exposure` 1.15 -> **1.0** con `TONE_MAPPER_FILMIC`.
+  El doble sobredimensionado (1.45 x 1.15 = 1.67x) empujaba el albedo olivo a
+  amarillo saturado antes de recortar.
+- **Albedo sin corrección:** el shader aplica ahora `grade()` por material:
+  desaturación (hierba 0.80, tierra 0.78, roca 0.45) más tintes de corrección
+  de matiz; la roca queda gris neutra como pide el propietario.
+- **Niebla que funde el borde:** `fog_light_color` igual al color del horizonte
+  del cielo, `fog_density` 0.0012 -> 0.006, `fog_sky_affect` 0.08 -> 0.55 y
+  `ground_horizon_color` acercado al color de niebla (propuesta issue godotengine
+  #999 "Allow using the sky background as fog color" y docs: mezclar niebla con
+  el cielo para evitar la línea del horizonte). El terreno pasa de 120 m a
+  400 m para que el borde quede a >= 126 m de la cámara.
+
 ### Criterio para cerrar Fase 2
 Todas las condiciones siguientes:
 1. Captura inspeccionada: suelo continuo y cercano.
@@ -88,13 +139,20 @@ Todas las condiciones siguientes:
 3. Culling y niebla activos, horizonte visible.
 4. Captura horizontal válida y prueba de fondo inferior o igual al 60 %.
 5. Shader con máximo de 12 lecturas por píxel y mapas 1K/ORM validados.
-6. El usuario instala el APK candidato y confirma que el terreno se ve correctamente; FPS real medido por el usuario y no inferior a 30.
+6. Colores naturales: sin amarillo limón (clase NEON <= 2 % en la prueba) en
+   cumbres y laderas; roca desaturada.
+7. Sin estiramiento ni zigzag en pendientes; detalle a dos escalas visible.
+8. Borde del mundo fundido con la niebla hasta el horizonte.
+9. Vegetación visible en la captura dedicada (árboles, arbustos, flores, rocas)
+   colocada con ProtonScatter y validada por `validate_vegetation.py`.
+10. El usuario instala el APK candidato y confirma que el terreno se ve
+    correctamente; FPS real medido por el usuario y no inferior a 30.
 Hasta entonces, no avanzar a Fase 3.
 
 ## 6. Fases posteriores (no iniciar antes de cerrar Fase 2)
 
 - **Fase 3:** personaje humanoide, movimiento y cámara táctil; controles móviles de rotación, zoom y desplazamiento.
-- **Fase 4:** vegetación y rocas con mallas reales, sombras y escala creíble.
+- **Fase 4:** ~~vegetación y rocas con mallas reales~~ ADELANTADA a Fase 2 por orden del propietario (ProtonScatter); queda pendiente aquí solo el refinado de mallas/sombras si el propietario lo pide.
 - **Fase 5:** iluminación cinematográfica y ciclo día/noche.
 - **Fase 6:** optimización general para 30 FPS en Android medio y tamaño objetivo <=500 MB.
 - **Fase 7:** expansión del mapa, biomas y streaming por chunks.

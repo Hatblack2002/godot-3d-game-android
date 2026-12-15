@@ -154,7 +154,9 @@ def main() -> None:
         "soil_orm",
         "rock_orm",
         "tri_sample",
-        "slope > 0.1",
+        "detail_noise",
+        "vnoise",
+        "grade(",
     ):
         if token not in shader_text:
             errors.append(f"Shader sin el token requerido: {token}")
@@ -164,6 +166,20 @@ def main() -> None:
         errors.append("cull_disabled no está permitido como solución permanente")
     if "fog_enabled = true" not in terrain:
         errors.append("La niebla no está activada")
+    fog_match = re.search(r"fog_density\s*=\s*([0-9.]+)", terrain)
+    if not fog_match or float(fog_match.group(1)) < 0.004:
+        errors.append(
+            "fog_density debe ser >= 0.004 para fundir el borde del mundo con el horizonte"
+        )
+    fog_color_match = re.search(r"fog_light_color\s*=\s*horizon_color", terrain)
+    if not fog_color_match:
+        errors.append("fog_light_color debe igualar el color del horizonte del cielo")
+    sky_match = re.search(r"fog_sky_affect\s*=\s*([0-9.]+)", terrain)
+    if not sky_match or float(sky_match.group(1)) < 0.3:
+        errors.append("fog_sky_affect debe ser >= 0.3 para fundir cielo y terreno")
+    size_match = re.search(r"const\s+TERRAIN_SIZE\s*:=\s*([0-9.]+)", terrain)
+    if not size_match or float(size_match.group(1)) < 300.0:
+        errors.append("TERRAIN_SIZE debe ser >= 300 m para ocultar el borde del mundo")
     if "generate_tangents" in terrain or "UV" in terrain:
         errors.append("El terreno no debe usar tangentes ni parche de coordenadas de textura")
 
@@ -198,6 +214,37 @@ def main() -> None:
             "compressed~%.1f MiB uncompressed~%.1f MiB"
             % (vram_compressed / 1048576.0, vram_uncompressed / 1048576.0)
         )
+
+    # Auditoría de color de los albedos: diagnóstico del amarillo limón del
+    # build #43 (la hierba oliva sobreexpuesta por sol 1.45 + exposición 1.15).
+    # El albedo no puede ser tan saturado de origen; la roca debe ser gris.
+    import colorsys
+
+    for asset_id in ("Grass001", "Ground048", "Rock063"):
+        path = ROOT / "assets/ambientcg" / asset_id / f"{asset_id}_Color.jpg"
+        if not path.is_file():
+            continue
+        with Image.open(path) as im:
+            thumb = im.convert("RGB").resize((64, 64))
+            pixels = list(thumb.getdata())
+        r = sum(p[0] for p in pixels) / len(pixels)
+        g = sum(p[1] for p in pixels) / len(pixels)
+        b = sum(p[2] for p in pixels) / len(pixels)
+        hue, sat, _val = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+        print(
+            f"TEXTURE_COLOR {asset_id} mean_rgb=({r:.0f},{g:.0f},{b:.0f}) "
+            f"hue={hue * 360:.0f}deg saturation={sat:.2f}"
+        )
+        if sat > 0.80:
+            errors.append(
+                f"{asset_id} Color medio saturación {sat:.2f} > 0.80: albedo demasiado "
+                "saturado para terreno natural"
+            )
+        if asset_id == "Rock063" and sat > 0.60:
+            errors.append(
+                f"Rock063 Color medio saturación {sat:.2f} > 0.60: la roca debe ser "
+                "desaturada (defecto 5 del propietario)"
+            )
 
     if errors:
         print("\n".join(errors), file=sys.stderr)
