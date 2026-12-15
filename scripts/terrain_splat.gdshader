@@ -71,7 +71,7 @@ void fragment() {
     // the tierra signature, rings and deep basins add the rest.
     float patch = 0.5 + 0.5 * sin(world_pos.x * 0.20 + sin(world_pos.z * 0.28) * 1.9)
                       * sin(world_pos.z * 0.17 + sin(world_pos.x * 0.23) * 1.6);
-    float soil_core = smoothstep(0.50, 0.72, patch);
+    float soil_core = smoothstep(0.45, 0.68, patch);
     float ring = smoothstep(0.06, 0.10, slope) * (1.0 - smoothstep(0.34, 0.46, slope));
     float rock_w = clamp(smoothstep(0.30, 0.50, slope) * 0.90 + highland * 0.95, 0.0, 0.96);
     float soil_w = clamp(soil_core * 0.94 + lowland * 0.80 + ring * 0.85, 0.0, 0.94);
