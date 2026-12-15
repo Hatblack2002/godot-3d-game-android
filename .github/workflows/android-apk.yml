@@ -54,6 +54,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb libgl1-mesa-dri mesa-utils python3-pil
 
+      - name: Download and verify real ambientCG PBR textures
+        run: |
+          python3 scripts/download_ambientcg.py
+          test -s ASSETS_MANIFEST.md
+
       - name: Import and process project in Godot
         run: |
           ./Godot_v4.8-stable_linux.x86_64 --headless --editor --path "$GITHUB_WORKSPACE" --import
@@ -87,10 +92,16 @@ jobs:
           python3 - <<'PY'
           from PIL import Image, ImageStat
           image = Image.open("artifacts/main-scene.png").convert("RGB")
-          if image.width < 320 or image.height < 200:
-              raise SystemExit(f"Screenshot dimensions too small: {image.size}")
+          if image.width < 640 or image.height < 360 or image.width <= image.height:
+              raise SystemExit(f"Screenshot must be landscape 16:9: {image.size}")
+          ratio = image.width / image.height
+          if not 1.70 <= ratio <= 1.80:
+              raise SystemExit(f"Screenshot aspect ratio is not 16:9: {ratio:.3f}")
           stats = ImageStat.Stat(image)
-          if max(stats.stddev) < 2.0 or max(stats.mean) < 8.0:
+          brightness = sum(stats.mean) / 3.0
+          if brightness < 35.0 or brightness > 220.0:
+              raise SystemExit(f"Screenshot brightness outside safe range 35-220: {brightness:.2f}")
+          if max(stats.stddev) < 2.0:
               raise SystemExit("Screenshot is blank or nearly black")
           colors = len(image.resize((160, 100)).getcolors(16000) or [])
           if colors < 20:
@@ -99,7 +110,7 @@ jobs:
           lower_stats = ImageStat.Stat(lower)
           if max(lower_stats.stddev) < 4.0:
               raise SystemExit("Terrain is not visible in the lower half of the screenshot")
-          print(f"Screenshot and terrain verified: {image.size}, sampled colors={colors}, lower-half stddev={lower_stats.stddev}")
+          print(f"Screenshot verified: {image.size}, 16:9 landscape, mean brightness={brightness:.2f}, sampled colors={colors}, lower-half stddev={lower_stats.stddev}")
           PY
 
       - name: Export Android ARM64 debug APK
@@ -121,7 +132,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: main-scene-screenshot-${{ github.run_number }}
-          path: artifacts/main-scene.png
+          path: |
+            artifacts/main-scene.png
+            ASSETS_MANIFEST.md
           if-no-files-found: warn
           retention-days: 14
 
