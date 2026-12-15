@@ -1,11 +1,13 @@
-# ambientCG assets
+# ambientCG mobile texture manifest
 
-The build downloads these pinned CC0 assets as 2K-JPG archives and writes the SHA256 checksum for every extracted map into this file during CI. The generated manifest is included with the build artifacts.
+All source materials are ambientCG CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
 
-| Material | ambientCG ID | Page | Direct archive |
+CI downloads 1K-JPG archives for Grass001, Ground048 and Rock063. It retains Color and packed ORM maps. ORM channels: R=Roughness, G=Ambient Occlusion, B=255. CI writes exact dimensions and SHA256 for every final map.
+
+| Material | ID | Page | Direct 1K ZIP |
 |---|---|---|---|
-| Grass | Grass001 | https://ambientcg.com/view?id=Grass001 | https://ambientcg.com/get?file=Grass001_2K-JPG.zip |
-| Soil / dirt | Ground048 | https://ambientcg.com/view?id=Ground048 | https://ambientcg.com/get?file=Ground048_2K-JPG.zip |
-| Rock | Rock063 | https://ambientcg.com/view?id=Rock063 | https://ambientcg.com/get?file=Rock063_2K-JPG.zip |
+| Grass | Grass001 | https://ambientcg.com/view?id=Grass001 | https://ambientcg.com/get?file=Grass001_1K-JPG.zip |
+| Soil | Ground048 | https://ambientcg.com/view?id=Ground048 | https://ambientcg.com/get?file=Ground048_1K-JPG.zip |
+| Rock | Rock063 | https://ambientcg.com/view?id=Rock063 | https://ambientcg.com/get?file=Rock063_1K-JPG.zip |
 
-License for all assets: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/ . No attribution required. CI records the exact SHA256 for Color, NormalGL, Roughness and AmbientOcclusion maps after extraction and verifies each image is ambientCG 2K-JPG: longest edge 2048 px and shortest edge at least 1024 px. Aspect ratios are preserved (for example, Rock063 is 2048×1024), not forcibly stretched into squares.
+Shader budget: 12 static texture() call sites maximum. Planar Color/ORM sampling is used by default; only steep rock surfaces use triplanar projection. No distance second-scale sampling. Runtime worst case is 10 reads per pixel.
