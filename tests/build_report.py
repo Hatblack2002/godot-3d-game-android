@@ -184,7 +184,7 @@ def main() -> None:
         "| 2 | Zigzag/estiramiento en pendientes | triplanar con supresion adaptativa de la proyeccion superior, sin ramas | corregido en codigo - VERDE en pruebas |",
         "| 3 | Zona media plana | detalle a dos escalas + ruido de baja frecuencia (ALU) | corregido en codigo - VERDE en pruebas |",
         "| 4 | Borde del mundo visible | terreno 400 m, niebla 0.006 del color del horizonte, fog_sky_affect 0.55 | corregido en codigo - VERDE en pruebas |",
-        "| 5 | Prueba trataba neon como tierra | firma tierra exige r-g >= 15 y tope r-b <= 150; clase NEON max 2% | corregido - VERDE |",
+        "| 5 | Prueba trataba neon como tierra | firma tierra exige r-g >= 9 y r-b >= 14 (calibrada con capturas reales); clase NEON max 2% | corregido - VERDE |",
         "| 6 | Capturas no publicadas | artefactos de Actions (3 capturas + capture.log) y Summary del run | VERDE |",
         "",
         "## Criterios de cierre de Fase 2 (PLAN.md)",
