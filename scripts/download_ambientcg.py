@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Download and verify pinned ambientCG CC0 2K-JPG PBR texture sets."""
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from zipfile import ZipFile
 from io import BytesIO
 import hashlib, re
@@ -30,8 +30,31 @@ manifest = ["# ambientCG asset manifest", "", f"License: {LICENSE}", "",
 for asset_id, page_url in SETS.items():
     direct_url = f"https://ambientcg.com/get?file={asset_id}_2K-JPG.zip"
     print(f"Downloading {asset_id} from {direct_url}", flush=True)
-    with urlopen(direct_url, timeout=240) as response:
-        archive_bytes = response.read()
+    request = Request(
+        direct_url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+            "Accept": "application/zip,application/octet-stream,*/*",
+            "Referer": "https://ambientcg.com/",
+        },
+    )
+    # ambientCG redirects /get to its download CDN. A browser-like UA is
+    # required by some CDN edges; retries handle transient runner/network errors.
+    last_error = None
+    for attempt in range(5):
+        try:
+            with urlopen(request, timeout=240) as response:
+                archive_bytes = response.read()
+            last_error = None
+            break
+        except Exception as error:
+            last_error = error
+            print(f"Download attempt {attempt + 1}/5 failed: {error}", flush=True)
+            if attempt < 4:
+                import time
+                time.sleep(3 * (attempt + 1))
+    if last_error is not None:
+        raise SystemExit(f"Unable to download {asset_id} from ambientCG: {last_error}")
     folder = OUT / asset_id
     folder.mkdir(parents=True, exist_ok=True)
     with ZipFile(BytesIO(archive_bytes)) as archive:
