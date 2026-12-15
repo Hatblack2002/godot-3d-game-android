@@ -16,12 +16,12 @@
      del encuadre (filas 180-360). Alli la niebla es < ~25% (densidad 0.0042
      y terreno desde ~25 m); la firma no se puede exigir a 100 m de distancia
      donde la perspectiva atmosferica legitima lava el color.
-   - tierra (marron calido): r >= g, r-g >= 12 y 24 <= r-b <= 150, >= 5%,
-     misma mitad inferior. El limitador r-g excluye el amarillo limon (sus
-     pixeles tienen r-g <= 6); el corte 12 admite las mezclas naturales del
-     anillo de tierra (medido en capturas: 10-25) sin aceptar limon. El tope
-     r-b <= 150 excluye el amarillo saturado a pleno brillo. Minimo 5% igual
-     que gris: se exige presencia de la clase, no una cobertura concreta.
+   - tierra (marron calido): r >= g, r-g >= 9 y 24 <= r-b <= 150, >= 5%,
+     misma mitad inferior. Calibrado con los histogramas reales de las
+     capturas #51/#53/#55: las mezclas naturales hierba-tierra del anillo
+     miden r-g 8-13; el amarillo limon del #43 medía r-g <= 5 y su firma
+     neon (r>170, g>170, b<130) sigue siendo la barrera dura. El corte 9
+     admite el anillo natural y excluye el limon con margen.
    - gris (roca DESATURADA): max-min <= 28 y 200 <= r+g+b <= 520, >= 5% del
      BANDA COMPLETA (filas 120-360): la roca vive en pendientes lejanas y la
      niebla gris-neutra la conserva; su firma gris debe seguir presente.
@@ -82,7 +82,7 @@ def _material_classes(image: Image.Image) -> dict:
             if g >= r + 12 and g >= b + 26:
                 if near:
                     counts["verde"] += 1
-            if r >= g and (r - g) >= 12 and 24 <= (r - b) <= 150:
+            if r >= g and (r - g) >= 9 and 24 <= (r - b) <= 150:
                 if near:
                     counts["tierra"] += 1
             if (mx - mn) <= 28 and 200 <= s <= 520:
