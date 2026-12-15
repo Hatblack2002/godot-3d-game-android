@@ -113,12 +113,19 @@ jobs:
           ls -lh "$APK"
 
       - name: Install and launch APK on Android emulator
+        timeout-minutes: 20
         shell: bash
         run: |
           set -euo pipefail
           echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n godot-ci -k "system-images;android-35;google_apis;x86_64" --device "pixel_2"
-          "$ANDROID_HOME/emulator/emulator" -avd godot-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel on -memory 2048 > emulator.log 2>&1 &
-          adb wait-for-device
+          "$ANDROID_HOME/emulator/emulator" -avd godot-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel auto -no-snapshot -wipe-data -memory 2048 > emulator.log 2>&1 &
+          EMULATOR_PID=$!
+          if ! timeout 300 adb wait-for-device; then
+            echo "Android emulator did not become available."
+            cat emulator.log
+            kill "$EMULATOR_PID" 2>/dev/null || true
+            exit 1
+          fi
           for attempt in $(seq 1 90); do
             BOOTED=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
             if [ "$BOOTED" = "1" ]; then break; fi
