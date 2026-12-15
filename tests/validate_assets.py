@@ -21,7 +21,7 @@ else:
     terrain = terrain_path.read_text(encoding="utf-8")
     required = ("SurfaceTool.new()", "surface.commit()", "StandardMaterial3D.new()",
                 "material.albedo_texture", "material.normal_enabled = true",
-                "material.normal_texture", "material.roughness_texture")
+                "material.normal_texture", "material.roughness_texture", "material.cull_mode = BaseMaterial3D.CULL_DISABLED", "surface.set_normal")
     for token in required:
         if token not in terrain:
             errors.append(f"Terrain is missing required geometry/PBR feature: {token}")

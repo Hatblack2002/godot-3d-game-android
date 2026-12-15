@@ -95,7 +95,11 @@ jobs:
           colors = len(image.resize((160, 100)).getcolors(16000) or [])
           if colors < 20:
               raise SystemExit(f"Screenshot appears empty: only {colors} colors")
-          print(f"Screenshot verified: {image.size}, sampled colors={colors}, mean={stats.mean}, stddev={stats.stddev}")
+          lower = image.crop((0, image.height // 2, image.width, image.height))
+          lower_stats = ImageStat.Stat(lower)
+          if max(lower_stats.stddev) < 4.0:
+              raise SystemExit("Terrain is not visible in the lower half of the screenshot")
+          print(f"Screenshot and terrain verified: {image.size}, sampled colors={colors}, lower-half stddev={lower_stats.stddev}")
           PY
 
       - name: Export Android ARM64 debug APK
