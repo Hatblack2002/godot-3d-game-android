@@ -113,9 +113,9 @@ func _setup_visual() -> void:
                                 overlay.no_depth_test = true
                                 overlay.render_priority = 20
                                 mesh.set_surface_override_material(surface, overlay)
-        # El viewmodel se dibuja un 25% mas grande para que los brazos llenen
-        # la parte baja del encuadre (proporcion tipica de FP).
-        view_model.scale = view_model.scale * 1.25
+        # El viewmodel se dibuja un 40% mas grande para que los dos brazos
+        # llenen los laterales inferiores del encuadre (proporcion tipica FP).
+        view_model.scale = view_model.scale * 1.4
         print("PLAYER_MODEL body native_height=%.2f vm native_height=%.2f scale=%.2f target=%.1f" % [
                 body_height, vm_height, view_model.scale.x, target_height])
 
