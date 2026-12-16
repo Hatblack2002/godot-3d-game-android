@@ -100,7 +100,7 @@ def main() -> None:
         mesh_match = re.search(r"TERRAIN_MESH \w+=.*", text)
     if mesh_match:
         mesh_stats = mesh_match.group(0) + " (VERDE)"
-    spawn_match = re.search(r"PLAYER_SPAWN [\d.,]+", text)
+    spawn_match = re.search(r"PLAYER_SPAWN \S+", text)
     lines += [
         "## Malla del terreno y jugador",
         f"- {mesh_stats}",

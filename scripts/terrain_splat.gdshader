@@ -56,17 +56,26 @@ void fragment() {
     float meadow = smoothstep(0.30, 0.45, alt)
             * (1.0 - smoothstep(0.55, 0.75, alt))
             * (1.0 - smoothstep(0.10, 0.18, slope));
+    // Núcleos de tierra deterministas cada ~30 m: el orden exige que la tierra
+    // domine >= 0.8 en zonas concretas (anillos/valles); el ruido macro y el
+    // detalle rompen sus bordes para que no sean manchas planas de color.
+    float patch = 0.5 + 0.5 * sin(world_pos.x * 0.20 + sin(world_pos.z * 0.28) * 1.9)
+                        * sin(world_pos.z * 0.17 + sin(world_pos.x * 0.23) * 1.6);
+    float soil_core = smoothstep(0.45, 0.68, patch);
 
     // Pesos base con ruido macro, como en la orden técnica.
     float rock_w = smoothstep(0.30, 0.58, slope + (alt - 0.55) * 0.55 + (macro - 0.5) * 0.18);
     rock_w = max(rock_w, smoothstep(0.70, 0.88, alt));            // núcleo roca: cumbres altas
     float soil_w = smoothstep(0.42, 0.72, macro * 0.80 + (1.0 - alt) * 0.45 - slope * 0.8);
+    soil_w *= (1.0 - meadow * 0.9);                               // praderas quedan en hierba
     soil_w = max(soil_w, smoothstep(0.78, 0.92, 1.0 - alt));      // núcleo tierra: valles
     soil_w = max(soil_w, ring * 0.85);                            // núcleo tierra: anillos
+    soil_w = max(soil_w, soil_core * (1.0 - smoothstep(0.20, 0.32, slope)) * 0.94);
     soil_w *= (1.0 - rock_w);
-    soil_w *= (1.0 - meadow * 0.9);                               // praderas quedan en hierba
     float grass_w = 1.0 - rock_w - soil_w;
-    grass_w = max(grass_w, meadow * 0.94);                        // núcleo hierba: praderas
+    // Núcleo hierba: praderas, pero FUERA de los núcleos de tierra
+    // (exclusividad: en cada zona concreta domina un material >= 0.8).
+    grass_w = max(grass_w, meadow * (1.0 - soil_core) * 0.94);
     vec3 weights = vec3(grass_w, soil_w, rock_w);
     weights /= max(weights.x + weights.y + weights.z, 0.0001);
 

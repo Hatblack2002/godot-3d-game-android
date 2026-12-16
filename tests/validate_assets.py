@@ -178,6 +178,7 @@ def main() -> None:
         "smoothstep(0.70, 0.88, alt)",
         "smoothstep(0.78, 0.92, 1.0 - alt)",
         "smoothstep(0.30, 0.45, alt)",
+        "smoothstep(0.45, 0.68, patch)",
     ):
         if token not in shader_text:
             errors.append(f"Shader sin el token requerido: {token}")
