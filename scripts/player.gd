@@ -96,11 +96,24 @@ func _setup_visual() -> void:
                                         mesh.visible = false
                                         _hidden_count += 1
                                         break
-        # El viewmodel fijado a la camara no proyecta sombra (evita una sombra
-        # flotante delante del jugador) y se dibuja siempre encima de la escena.
+        # El viewmodel fijado a la camara: sin sombra propia y con materiales
+        # no_depth_test + render_priority alto (trick estandar de viewmodels en
+        # primera persona) para que los brazos se dibujen SIEMPRE sobre el
+        # mundo, aunque una ladera se interponga.
         for mesh in _collect_meshes(view_model):
                 mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
                 mesh.extra_cull_margin = 8.0
+                var mesh_res := mesh.mesh
+                for surface in range(mesh_res.get_surface_count()):
+                        var material := mesh.surface_get_material(surface)
+                        if material is BaseMaterial3D:
+                                var overlay: BaseMaterial3D = material.duplicate()
+                                overlay.no_depth_test = true
+                                overlay.render_priority = 20
+                                mesh.set_surface_override_material(surface, overlay)
+        # El viewmodel se dibuja un 25% mas grande para que los brazos llenen
+        # la parte baja del encuadre (proporcion tipica de FP).
+        view_model.scale = view_model.scale * 1.25
         print("PLAYER_MODEL body native_height=%.2f vm native_height=%.2f scale=%.2f target=%.1f" % [
                 body_height, vm_height, view_model.scale.x, target_height])
 
@@ -188,6 +201,13 @@ func _collect_animation_players(node: Node, out: Array[AnimationPlayer]) -> void
                 out.append(node)
         for child in node.get_children():
                 _collect_animation_players(child, out)
+
+
+func _process(_delta: float) -> void:
+        # El viewmodel SOLO se dibuja con la camara del jugador activa: en las
+        # capturas diagnosticas (camara aerea) desaparece y no contamina la
+        # vista del terreno.
+        view_model.visible = get_viewport().get_camera_3d() == camera
 
 
 func _physics_process(delta: float) -> void:
