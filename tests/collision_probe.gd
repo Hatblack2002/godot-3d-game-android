@@ -43,6 +43,23 @@ func _run() -> void:
                 print("COLLISION_PROBE fail=true reason=empty_registry")
                 quit(2)
                 return
+        # Diagnostico: extension radial REAL de cada prototipo en runtime.
+        for proto_name in shapes.keys():
+                var sd: Dictionary = shapes[proto_name]
+                var pts: PackedVector3Array = sd.get("convex_points", PackedVector3Array())
+                var max_radial := 0.0
+                var min_y := INF
+                var max_y := -INF
+                for p in pts:
+                        max_radial = maxf(max_radial, sqrt(p.x * p.x + p.z * p.z))
+                        min_y = minf(min_y, p.y)
+                        max_y = maxf(max_y, p.y)
+                print("SHAPE_DUMP proto=%s kind=%s points=%d max_radial=%.3f y=[%.2f, %.2f] hull_radius_field=%.3f trunk_radius_field=%.3f" % [
+                        proto_name, sd.get("kind", "?"), pts.size(), max_radial,
+                        min_y if pts.size() > 0 else 0.0,
+                        max_y if pts.size() > 0 else 0.0,
+                        float(sd.get("hull_radius", 0.0)),
+                        float(sd.get("trunk_radius", 0.0))])
         var ok := true
         for entry in PROTO_ORDER:
                 ok = (await _test_prop(world, player, registry, shapes, entry[0], entry[1])) and ok
@@ -86,6 +103,10 @@ func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
         # altura objetivo); para arboles, radio de tronco constante.
         var hull_points := PackedVector3Array()
         var trunk_radius := 0.0
+        if kind == "rock" and shape_data.has("convex_points"):
+                var first: PackedVector3Array = shape_data["convex_points"]
+                if first.size() > 0:
+                        print("SHAPE_DUMP first_point proto=%s p0=%s" % [proto, first[0]])
         if kind == "tree":
                 trunk_radius = float(shape_data.get("trunk_radius", 0.3)) * scale
         else:
