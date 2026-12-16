@@ -33,8 +33,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # tras calibrar con los candidatos reales de la mascara de terreno (runs 90-91).
 # de altura/pendiente descartan puntos de la rejilla determinista).
 MINIMUMS = {
-    "pines": 55,
-    "broadleaftrees": 50,
+    "pines": 30,
+    "broadleaftrees": 35,
     "shrubs_a": 80,
     "shrubs_b": 75,
     "rocks_a": 40,

@@ -69,16 +69,27 @@ func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
         var origin: Vector3 = best["origin"]
         var scale: float = best["scale"]
         var shape_data: Dictionary = shapes.get(proto, {})
-        var blocked_radius: float
-        if kind == "tree":
-                blocked_radius = float(shape_data.get("trunk_radius", 0.3)) * scale + 0.35
-        else:
-                # Radio REAL del hull convexo (no el AABB, que sobreestima rocas
-                # irregulares): el jugador se detiene en la superficie del hull + capsula.
-                blocked_radius = float(shape_data.get("hull_radius",
-                                float(shape_data.get("radius", 0.8)) * 0.8)) * scale + 0.35
         # Colocar al jugador a 4.5 m en terreno libre, mirando al prop.
         var direction := Vector3(1.0, 0.0, 0.35).normalized()
+        # Umbral EXACTO por direccion: la distancia a la que se detiene la
+        # capsula depende de la extension del hull EN LA DIRECCION de
+        # aproximacion (no del radio maximo, que vale solo para el punto mas
+        # ancho de la roca). Soporte = max(dot(punto_hull_rotado, direccion)).
+        var support := 0.0
+        if kind == "tree":
+                support = float(shape_data.get("trunk_radius", 0.3)) * scale
+        else:
+                var points: PackedVector3Array = shape_data.get("convex_points",
+                        PackedVector3Array())
+                var basis := Basis(Vector3.UP, float(best["yaw"])).scaled(
+                        Vector3.ONE * scale)
+                for p in points:
+                        var wp: Vector3 = basis * p
+                        var d := wp.x * direction.x + wp.z * direction.z
+                        support = maxf(support, d)
+                if support <= 0.0:
+                        support = float(shape_data.get("hull_radius", 0.5)) * scale
+        var blocked_radius := support + 0.35
         var start := Vector3(origin.x - direction.x * 4.5, 0.0, origin.z - direction.z * 4.5)
         var ground: float = world.call("height_at", start.x, start.z)
         start.y = ground + 0.6
