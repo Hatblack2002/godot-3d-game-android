@@ -22,8 +22,8 @@ var _joy_touch_index := -1
 
 func _ready() -> void:
         layer = 5
-        _build_joystick()
         _build_look_zone()
+        _build_joystick()
         _build_jump_button()
 
 
@@ -50,9 +50,9 @@ func _build_look_zone() -> void:
         zone.set_anchors_preset(Control.PRESET_FULL_RECT)
         zone.mouse_filter = Control.MOUSE_FILTER_PASS
         zone.gui_input.connect(_on_look_input)
+        # La zona se crea antes que el joystick para que el joystick quede
+        # ENCIMA y reciba sus eventos (STOP) sin re-añadir el nodo.
         add_child(zone)
-        add_child(_joystick)  # el joystick encima de la zona de cámara
-        _joystick.mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 func _build_jump_button() -> void:
