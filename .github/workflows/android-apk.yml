@@ -161,7 +161,8 @@ jobs:
               raise SystemExit(f"Screenshot appears empty: only {colors} colors")
           print(f"Screenshot geometry verified: {image.size}, 16:9 landscape, mean brightness={brightness:.2f}, sampled colors={colors}")
           PY
-          python3 tests/validate_capture.py artifacts/principal.png
+          python3 tests/validate_capture.py artifacts/principal.png --fp
+          python3 tests/validate_capture.py artifacts/diagnostic-aerial.png
           python3 tests/validate_capture_quality.py artifacts
 
       - name: Validate ProtonScatter vegetation, GLB prototypes and foliage wind

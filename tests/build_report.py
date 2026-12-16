@@ -231,7 +231,9 @@ def main() -> None:
     lines += ["## Capturas (xvfb/llvmpipe; los FPS aqui NO representan el telefono)"]
     if principal_png.is_file():
         m = image_metrics(principal_png)
-        capture_state = "VERDE" if (m["sky"] <= 0.60 and m["ground_bottom"] >= 0.55) else "ROJO"
+        # En primera persona el tercio inferior lo ocupa el viewmodel de brazos:
+        # el gate de terreno en la base aplica a diagnostic-aerial.png.
+        capture_state = "VERDE" if m["sky"] <= 0.60 else "ROJO"
         lines.append(
             f"- principal.png PRIMERA PERSONA {m['size'][0]}x{m['size'][1]}: cielo {m['sky']:.1%}, "
             f"terreno en tercio inferior {m['ground_bottom']:.1%}, brillo {m['brightness']:.0f} ({capture_state})"

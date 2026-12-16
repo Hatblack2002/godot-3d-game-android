@@ -25,7 +25,12 @@ def sky_like(pixel: tuple[int, int, int]) -> bool:
 
 
 def main() -> None:
-    path = Path(sys.argv[1] if len(sys.argv) > 1 else "artifacts/main-scene.png")
+    path = Path(sys.argv[1] if len(sys.argv) > 1 else "artifacts/principal.png")
+    # --fp: la captura es PRIMERA PERSONA — el tercio inferior contiene el
+    # viewmodel de brazos (armadura gris-azulada que la firma de cielo clasifica
+    # como cielo), así que el gate de terreno en la base solo aplica a las
+    # capturas de terreno (diagnostic-aerial).
+    first_person = "--fp" in sys.argv[2:]
     image = Image.open(path).convert("RGB")
     if image.width <= image.height or not 1.70 <= image.width / image.height <= 1.80:
         raise SystemExit(f"FAIL: se esperaba captura horizontal 16:9, se obtuvo {image.size}")
@@ -58,7 +63,10 @@ def main() -> None:
         failures.append(
             f"Cielo/niebla {sky_total:.1%} < {MIN_SKY_FRACTION:.1%}: sin horizonte visible o cielo lavado"
         )
-    if ground_bottom < MIN_BOTTOM_GROUND:
+    if first_person:
+        print("FP_CAPTURE_GATE terreno en base omitido (el viewmodel ocupa el tercio inferior; "
+              "el terreno se verifica en diagnostic-aerial.png)")
+    elif ground_bottom < MIN_BOTTOM_GROUND:
         failures.append(
             f"Solo {ground_bottom:.1%} de terreno en el tercio inferior (< {MIN_BOTTOM_GROUND:.0%}): "
             "el terreno no ocupa la base del encuadre"
@@ -67,9 +75,15 @@ def main() -> None:
         print("\n".join(failures), file=sys.stderr)
         raise SystemExit(1)
 
-    print(
-        "PASS: 16:9, color plano <= 60%, horizonte visible y terreno ocupando la base del encuadre."
-    )
+    if first_person:
+        print(
+            "PASS: primera persona 16:9, color plano <= 60%, horizonte visible "
+            "(brazos/viewmodel verificados por validate_capture_quality)."
+        )
+    else:
+        print(
+            "PASS: 16:9, color plano <= 60%, horizonte visible y terreno ocupando la base del encuadre."
+        )
 
 
 if __name__ == "__main__":
