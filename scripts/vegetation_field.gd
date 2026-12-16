@@ -29,16 +29,16 @@ const WIND_STRENGTH := 0.10
 # campo, proto, cantidad, altura_min, altura_max, pendiente_max, var_escala,
 # semilla, sombras, altura_objetivo_m, registro_de_colision.
 const FIELDS := [
-        ["Pines", "glb:tree_b", 210, 3.5, 34.0, 30.0, 0.30, 12345, true, 8.5, "tree"],
-        ["BroadleafTrees", "glb:tree_a", 170, 2.2, 14.0, 26.0, 0.30, 23456, true, 7.0, "tree"],
-        ["ShrubsA", "glb:shrub_a", 260, 1.8, 28.0, 34.0, 0.40, 34567, false, 1.4, ""],
-        ["ShrubsB", "glb:shrub_b", 240, 1.8, 26.0, 30.0, 0.40, 45678, false, 1.3, ""],
+        ["Pines", "glb:tree_b", 210, 2.8, 34.0, 30.0, 0.30, 12345, true, 8.5, "tree"],
+        ["BroadleafTrees", "glb:tree_a", 170, 1.6, 14.0, 26.0, 0.30, 23456, true, 7.0, "tree"],
+        ["ShrubsA", "glb:shrub_a", 260, 1.2, 28.0, 34.0, 0.40, 34567, false, 1.4, ""],
+        ["ShrubsB", "glb:shrub_b", 240, 1.2, 26.0, 30.0, 0.40, 45678, false, 1.3, ""],
         ["RocksA", "glb:rock_a", 130, 0.7, 40.0, 85.0, 0.35, 54321, true, 1.5, "rock"],
         ["RocksB", "glb:rock_b", 130, 0.7, 40.0, 85.0, 0.35, 65432, true, 1.4, "rock"],
         ["RocksC", "glb:rock_c", 130, 0.7, 40.0, 80.0, 0.35, 76543, true, 1.6, "rock"],
-        ["FlowersWhite", "proto:FlowerWhite", 320, 1.8, 9.0, 18.0, 0.45, 87654, false, 1.0, ""],
-        ["FlowersYellow", "proto:FlowerYellow", 260, 1.8, 9.0, 18.0, 0.45, 97654, false, 1.0, ""],
-        ["FlowersRed", "proto:FlowerRed", 220, 1.8, 9.0, 18.0, 0.45, 98765, false, 1.0, ""],
+        ["FlowersWhite", "proto:FlowerWhite", 320, 1.2, 9.0, 18.0, 0.45, 87654, false, 1.0, ""],
+        ["FlowersYellow", "proto:FlowerYellow", 260, 1.2, 9.0, 18.0, 0.45, 97654, false, 1.0, ""],
+        ["FlowersRed", "proto:FlowerRed", 220, 1.2, 9.0, 18.0, 0.45, 98765, false, 1.0, ""],
 ]
 
 var world: Node3D

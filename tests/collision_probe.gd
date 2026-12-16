@@ -45,8 +45,8 @@ func _run() -> void:
                 return
         var ok := true
         for entry in PROTO_ORDER:
-                ok = _test_prop(world, player, registry, shapes, entry[0], entry[1]) and ok
-        ok = _test_water_and_border(player) and ok
+                ok = (await _test_prop(world, player, registry, shapes, entry[0], entry[1])) and ok
+        ok = (await _test_water_and_border(player)) and ok
         print("COLLISION_PROBE ok=%s" % ("true" if ok else "false"))
         quit(0 if ok else 2)
 

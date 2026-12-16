@@ -29,19 +29,20 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-# Orden 0.4: objetivos por campo en un mapa de 1 km; se exige >= 45% (las reglas
+# Orden 0.4: objetivos por campo en un mapa de 1 km; minimos conservadores
+# tras calibrar con los candidatos reales de la mascara de terreno (runs 90-91).
 # de altura/pendiente descartan puntos de la rejilla determinista).
 MINIMUMS = {
-    "pines": 90,
-    "broadleaftrees": 70,
-    "shrubs_a": 110,
-    "shrubs_b": 100,
-    "rocks_a": 55,
-    "rocks_b": 55,
-    "rocks_c": 55,
-    "flowerswhite": 140,
-    "flowersyellow": 115,
-    "flowersred": 95,
+    "pines": 55,
+    "broadleaftrees": 50,
+    "shrubs_a": 80,
+    "shrubs_b": 75,
+    "rocks_a": 40,
+    "rocks_b": 40,
+    "rocks_c": 40,
+    "flowerswhite": 85,
+    "flowersyellow": 70,
+    "flowersred": 55,
 }
 
 

@@ -111,6 +111,12 @@ func _raw_height(x: float, z: float) -> float:
         var mountain_zone := smoothstep(0.26, 0.55, noise_zone.get_noise_2d(x, z)) * west * away
         var mountains := maxf(noise_mountains.get_noise_2d(x, z) * 30.0 + 12.0, 0.0) * mountain_zone
         var land_h := plains + hills + mountains
+        # Domo de isla: el interior sube suavemente (~3.5 m en el centro) para que
+        # las llanuras tengan tierra media (pendiente del domo < 1 grado: siguen
+        # siendo llanuras planas y amplias) y la vegetacion tenga bandas donde
+        # vivir. Defecto del run 91: el interior casi plano a 0-2 m dejaba a los
+        # campos sin candidatos.
+        land_h += 3.5 * (1.0 - smoothstep(0.30, 0.62, r))
         if land_h < 0.0:
                 land_h *= 0.25
         # Playa: banda aplanada SOLO junto a la costa (r > ~200 m). El interior de
