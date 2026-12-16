@@ -105,7 +105,9 @@ func _setup_visual() -> void:
                 mesh.extra_cull_margin = 8.0
                 var mesh_res := mesh.mesh
                 for surface in range(mesh_res.get_surface_count()):
-                        var material: Material = mesh.surface_get_material(surface)
+                        # surface_get_material pertenece al RECURSO Mesh, no al
+                        # MeshInstance3D (error del run 79).
+                        var material: Material = mesh_res.surface_get_material(surface)
                         if material is BaseMaterial3D:
                                 var overlay: BaseMaterial3D = material.duplicate()
                                 overlay.no_depth_test = true
