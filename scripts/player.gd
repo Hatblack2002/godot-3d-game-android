@@ -105,7 +105,7 @@ func _setup_visual() -> void:
                 mesh.extra_cull_margin = 8.0
                 var mesh_res := mesh.mesh
                 for surface in range(mesh_res.get_surface_count()):
-                        var material := mesh.surface_get_material(surface)
+                        var material: Material = mesh.surface_get_material(surface)
                         if material is BaseMaterial3D:
                                 var overlay: BaseMaterial3D = material.duplicate()
                                 overlay.no_depth_test = true
