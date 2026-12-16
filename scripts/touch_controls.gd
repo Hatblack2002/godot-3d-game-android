@@ -105,8 +105,9 @@ func _on_look_input(event: InputEvent) -> void:
                 elif not event.pressed and event.index == _look_touch_index:
                         _look_touch_index = -1
         elif event is InputEventScreenDrag and event.index == _look_touch_index:
-                var delta := event.position - _look_last
-                _look_last = event.position
+                var drag := event as InputEventScreenDrag
+                var delta := drag.position - _look_last
+                _look_last = drag.position
                 if player != null:
                         player.add_camera_rotation(delta.x * 0.008, delta.y * 0.008)
 

@@ -4,10 +4,12 @@ shader_type spatial;
 // ShaderMaterial con este shader; la de tronco conserva su material original.
 //
 // Nota de integración sobre el shader pedido: los follajes reales de Poly Haven
-// usan alphaMode MASK/BLEND, así que se añade alpha_scissor + ALPHA (líneas
-// marcadas como alfa). Sin eso, las tarjetas de hojas se verían como rectángulos
-// opacos. El resto del código es el de la orden literal.
-render_mode cull_back, diffuse_burley, specular_schlick_ggx, alpha_scissor;
+// usan alphaMode MASK/BLEND, así que se escribe ALPHA + ALPHA_SCISSOR_THRESHOLD
+// (líneas marcadas como alfa). En Godot 4 alpha_scissor NO es un render_mode:
+// el recorte alfa se activa al escribir ALPHA_SCISSOR_THRESHOLD; con texturas
+// sin canal alfa (a=1) el resultado es opaco e idéntico al shader base. El resto
+// del código es el de la orden literal.
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
