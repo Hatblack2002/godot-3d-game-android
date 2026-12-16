@@ -185,8 +185,10 @@ func _bone_in_frustum(skeleton: Skeleton3D, bone_index: int, camera: Camera3D) -
 func _any_arm_bone_in_frustum(skeleton: Skeleton3D, camera: Camera3D) -> bool:
     if skeleton == null or camera == null:
         return false
-    for bone_name in ("lowerarm.l", "lowerarm.r", "hand.l", "hand.r",
-            "upperarm.l", "upperarm.r"):
+    # GDScript no tiene tuplas: la lista de huesos es un Array literal.
+    var arm_bones := ["lowerarm.l", "lowerarm.r", "hand.l", "hand.r",
+            "upperarm.l", "upperarm.r"]
+    for bone_name in arm_bones:
         var bone_index := skeleton.find_bone(bone_name)
         if _bone_in_frustum(skeleton, bone_index, camera):
             return true
