@@ -87,7 +87,9 @@ func _setup_visual() -> void:
         var body_height := _normalize($ArmsViewmodel)
         var vm_height := _normalize(view_model)
         _hidden_count = 0
-        for visual in ($ArmsViewmodel as Node3D, view_model):
+        # GDScript no tiene tuplas: la lista de instancias es un Array literal.
+        var visuals := [$ArmsViewmodel as Node3D, view_model]
+        for visual in visuals:
                 for mesh in _collect_meshes(visual):
                         for part in HIDDEN_PARTS:
                                 if String(mesh.name).begins_with(part):

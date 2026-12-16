@@ -330,10 +330,11 @@ def main() -> None:
                     errors.append(f"Se esperaba un mapa 1K, se obtuvo {im.size}: {path}")
     if texture_count:
         vram_compressed = texture_count * 1024 * 1024
+        vram_uncompressed = vram_compressed * 4.0
         print(
             f"TEXTURE_MEMORY_ESTIMATE maps={texture_count}x1K "
             "compressed~%.1f MiB uncompressed~%.1f MiB"
-            % (vram_compressed / 1048576.0, vram_uncompressed := vram_compressed * 4.0)
+            % (vram_compressed / 1048576.0, vram_uncompressed / 1048576.0)
         )
 
     # ------------------------------------------------- activos versionados + SHA
