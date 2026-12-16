@@ -462,8 +462,16 @@ def main() -> None:
             data = hulls.get(rock_id)
             if not data or len(data.get("points", [])) < 8 or float(data.get("radius", 0)) <= 0:
                 errors.append(f"rock_hulls.json: hull invalido o ausente para {rock_id}")
+                continue
+            spheres = data.get("spheres", [])
+            if len(spheres) < 2 or any(float(x.get("r", 0)) <= 0.05 for x in spheres):
+                errors.append(f"rock_hulls.json: esferas de colision invalidas para "
+                              f"{rock_id} (el solver 4.8 ignora el radio de la capsula "
+                              "contra ConvexPolygonShape3D)")
             else:
-                print(f"ROCK_HULL {rock_id} vertices={len(data['points'])} radius={data['radius']}")
+                print(f"ROCK_HULL {rock_id} vertices={len(data['points'])} "
+                      f"radius={data['radius']} spheres={len(spheres)} "
+                      f"radii={[x['r'] for x in spheres]}")
 
     # ------------------------------------------------- identidad propia (punto 1)
     project_godot = (ROOT / "project.godot").read_text()

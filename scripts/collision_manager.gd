@@ -105,18 +105,35 @@ func _create_body(prop: Dictionary) -> StaticBody3D:
                 collision_shape.shape = cylinder
                 body.position = origin + Vector3(0.0, cylinder.height * 0.5, 0.0)
         elif prop["kind"] == "rock":
-                var points: PackedVector3Array = shape_data.get("convex_points", PackedVector3Array())
-                if points.is_empty():
+                # Compuesto de esferas encajadas al hull de la malla: el solver
+                # de GodotPhysics 4.8 ignora el radio de la capsula contra
+                # ConvexPolygonShape3D (runs 93-98) y el jugador atravesaba la
+                # roca. SphereShape3D colisiona correctamente.
+                var spheres: Array = shape_data.get("spheres", [])
+                if spheres.is_empty():
                         return null
-                var basis := Basis(Vector3.UP, float(prop["yaw"])).scaled(Vector3.ONE * scale)
-                var world_points := PackedVector3Array()
-                world_points.resize(points.size())
-                for i in range(points.size()):
-                        world_points[i] = origin + basis * points[i]
-                var convex := ConvexPolygonShape3D.new()
-                convex.points = world_points
-                collision_shape.shape = convex
-                body.position = Vector3.ZERO
+                var basis := Basis(Vector3.UP, float(prop["yaw"]))
+                var fitted := false
+                for sphere in spheres:
+                        var center: Vector3 = sphere["center"]
+                        var radius: float = float(sphere["radius"]) * scale
+                        if radius < 0.12:
+                                continue
+                        if not fitted:
+                                collision_shape.shape = SphereShape3D.new()
+                                (collision_shape.shape as SphereShape3D).radius = radius
+                                collision_shape.position = basis * (center * scale)
+                                fitted = true
+                        else:
+                                var extra := CollisionShape3D.new()
+                                var extra_sphere := SphereShape3D.new()
+                                extra_sphere.radius = radius
+                                extra.shape = extra_sphere
+                                extra.position = basis * (center * scale)
+                                body.add_child(extra)
+                if not fitted:
+                        return null
+                body.position = origin
         else:
                 return null
         return body

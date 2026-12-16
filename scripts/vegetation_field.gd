@@ -342,6 +342,20 @@ func _collect_proto_shapes(kind: String, proto_name: String, prototype: Dictiona
                 entry["convex_points"] = points
                 # Radio REAL del hull (umbral exacto para la prueba de colisiones).
                 entry["hull_radius"] = float(hull_data.get("radius", 0.0)) * scale_factor
+                # Esferas de colision (compuesto): el solver de GodotPhysics 4.8
+                # ignora el radio de la capsula contra ConvexPolygonShape3D
+                # (runs 93-98), asi que la colision fisica usa esferas encajadas.
+                var spheres: Array = []
+                for sphere in hull_data.get("spheres", []):
+                        var c: Array = sphere["c"]
+                        spheres.append({
+                                "center": Vector3(
+                                                float(c[0]) * scale_factor,
+                                                float(c[1]) * scale_factor,
+                                                float(c[2]) * scale_factor),
+                                "radius": float(sphere["r"]) * scale_factor,
+                        })
+                entry["spheres"] = spheres
         proto_shapes[proto_name] = entry
 
 

@@ -99,23 +99,18 @@ func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
         var origin: Vector3 = best["origin"]
         var scale: float = best["scale"]
         var shape_data: Dictionary = shapes.get(proto, {})
-        # Puntos del hull en espacio LOCAL del prototipo (normalizados a la
-        # altura objetivo); para arboles, radio de tronco constante.
-        var hull_points := PackedVector3Array()
+        # Para arboles, radio de tronco constante; para rocas, las esferas de
+        # colision del compuesto (el solver de GodotPhysics 4.8 ignora el radio
+        # de la capsula contra ConvexPolygonShape3D, runs 93-98).
+        var rock_spheres: Array = []
         var trunk_radius := 0.0
-        if kind == "rock" and shape_data.has("convex_points"):
-                var first: PackedVector3Array = shape_data["convex_points"]
-                if first.size() > 0:
-                        print("SHAPE_DUMP first_point proto=%s p0=%s" % [proto, first[0]])
         if kind == "tree":
                 trunk_radius = float(shape_data.get("trunk_radius", 0.3)) * scale
         else:
-                var raw_points: PackedVector3Array = shape_data.get("convex_points",
-                        PackedVector3Array())
-                var basis := Basis(Vector3.UP, float(best["yaw"])).scaled(
-                        Vector3.ONE * scale)
-                for p in raw_points:
-                        hull_points.append(basis * p)
+                rock_spheres = shape_data.get("spheres", [])
+                if rock_spheres.is_empty():
+                        print("COLLISION_TEST proto=%s ok=false reason=no_spheres" % proto)
+                        return false
         # Colocar al jugador a 4.5 m en terreno libre, mirando al prop.
         var start := Vector3(origin.x - direction.x * 4.5, 0.0, origin.z - direction.z * 4.5)
         var ground: float = world.call("height_at", start.x, start.z)
@@ -148,8 +143,11 @@ func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
                         if kind == "tree":
                                 required = trunk_radius
                         else:
-                                for p in hull_points:
-                                        required = maxf(required, absf(p.x * u.x + p.z * u.y))
+                                for sphere in rock_spheres:
+                                        var c: Vector3 = sphere["center"]
+                                        var r: float = float(sphere["radius"])
+                                        required = maxf(required,
+                                                        absf(c.x * u.x + c.z * u.y) + r)
                 else:
                         required = 999.0
                 required_max = maxf(required_max, required)
@@ -161,7 +159,7 @@ func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
                                 debug_frames += 1
                                 print("COLLISION_DEBUG proto=%s frame=%d flat=%.2f required=%.2f points=%d scale=%.2f yaw=%.2f active_bodies=%d" % [
                                         proto, frame, flat.length(), required,
-                                        hull_points.size(), scale, float(best["yaw"]),
+                                        rock_spheres.size(), scale, float(best["yaw"]),
                                         (mgr.get("_active") as Dictionary).size() if mgr != null else -1])
         player.set("input_dir", Vector2.ZERO)
         for frame in range(10):

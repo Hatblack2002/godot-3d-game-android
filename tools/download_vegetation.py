@@ -287,13 +287,55 @@ def glb_positions(gltf: dict, bin_data: bytes, cap: int = 400) -> list:
     return positions
 
 
+ROCK_SPHERE_BANDS = [(0.0, 0.45), (0.45, 0.80), (0.80, 1.01)]
+
+
+def fit_spheres(normalized_points):
+    """Encaja 2-3 esferas al hull por franjas de altura (0..1 relativo).
+
+    En GodotPhysics 4.8 el contacto capsula-vs-ConvexPolygonShape3D ignora el
+    radio de la capsula (verificado empiricamente en los runs 93-98: el jugador
+    se detiene EN la superficie del convex), asi que la colision de las rocas
+    usa un compuesto de esferas encajadas a la malla (esfera-vs-convex es el
+    camino del solver bien probado). Devuelve [{c: [x,y,z], r: radio}] en
+    unidades normalizadas (altura de la roca = 1.0)."""
+    spheres = []
+    for low, high in ROCK_SPHERE_BANDS:
+        band = [p for p in normalized_points if low <= p[1] < high]
+        if len(band) < 3:
+            continue
+        cx = sum(p[0] for p in band) / len(band)
+        cz = sum(p[2] for p in band) / len(band)
+        cy = sum(p[1] for p in band) / len(band)
+        radius = 0.0
+        for p in band:
+            radius = max(radius, math.sqrt((p[0] - cx) ** 2 + (p[2] - cz) ** 2))
+        if radius < 0.05:
+            continue
+        spheres.append({
+            "c": [round(cx, 5), round(cy, 5), round(cz, 5)],
+            "r": round(radius, 5),
+        })
+    if not spheres:
+        # Franjas degeneradas: una esfera global con la extension horizontal.
+        cx = sum(p[0] for p in normalized_points) / len(normalized_points)
+        cz = sum(p[2] for p in normalized_points) / len(normalized_points)
+        cy = sum(p[1] for p in normalized_points) / len(normalized_points)
+        radius = max(math.sqrt((p[0] - cx) ** 2 + (p[2] - cz) ** 2)
+                     for p in normalized_points)
+        spheres.append({"c": [round(cx, 5), round(cy, 5), round(cz, 5)],
+                        "r": round(radius, 5)})
+    return spheres
+
+
 def write_rock_hulls(rock_files: list) -> dict:
     """Hull convexo por roca -> assets/vegetation/rock_hulls.json.
 
     Los puntos se NORMALIZAN a altura 1.0 (divididos por la altura nativa del
     GLB): en runtime vegetation_field los escala con la altura del prototipo
-    fusionado (aabb.size.y), de modo que el hull acompana la normalizacion de
-    altura que hace el juego con cada prototipo."""
+    fusionado (aabb.size.y). Ademas se encajan esferas de colision por franjas
+    (ver fit_spheres: el solver de GodotPhysics 4.8 ignora el radio de la
+    capsula contra ConvexPolygonShape3D)."""
     hulls = {}
     for file_name in rock_files:
         path = VEG_DIR / file_name
@@ -303,20 +345,21 @@ def write_rock_hulls(rock_files: list) -> dict:
             raise SystemExit(f"{file_name}: altura nativa invalida ({native_height})")
         pts = glb_positions(gltf, bin_data, cap=400)
         hull = convex_hull_3d(pts)
-        radius = 0.0
-        for v in hull:
-            radius = max(radius, math.sqrt(v[0] * v[0] + v[2] * v[2])) / native_height
         normalized = [[round(v[0] / native_height, 5),
                        round(v[1] / native_height, 5),
                        round(v[2] / native_height, 5)] for v in hull]
+        radius = max(math.sqrt(v[0] * v[0] + v[2] * v[2]) for v in normalized)
+        spheres = fit_spheres(normalized)
         hulls[file_name.replace(".glb", "")] = {
             "native_height": round(native_height, 4),
             "points": normalized,
             "radius": round(radius, 5),
+            "spheres": spheres,
         }
         print(f"  {file_name}: hull de {len(hull)} vertices (radio normalizado "
-              f"{radius:.2f}) desde {len(pts)} muestras, altura nativa "
-              f"{native_height:.2f} m", flush=True)
+              f"{radius:.2f}), {len(spheres)} esferas de colision "
+              f"({[s['r'] for s in spheres]}), altura nativa {native_height:.2f} m",
+              flush=True)
     out_path = VEG_DIR / "rock_hulls.json"
     out_path.write_text(json.dumps(hulls, indent=1), encoding="utf-8")
     return hulls
