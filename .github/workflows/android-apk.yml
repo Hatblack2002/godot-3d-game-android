@@ -53,10 +53,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb libgl1-mesa-dri mesa-utils python3-pil
-          # Pillow FIJADO (determinismo byte a byte del procesado de GLB/ORM):
+          # Pillow FIJADO (determinismo byte a byte del procesado de GLB/ORM)
+          # y scipy FIJADO (hull convexo determinista de las rocas, orden 0.4):
           # el SHA256 del manifiesto versionado se reproduce en cada build.
-          pip3 install --user "Pillow==11.3.0"
+          pip3 install --user "Pillow==11.3.0" "scipy==1.14.1"
           python3 -c "import PIL; assert PIL.__version__ == '11.3.0', PIL.__version__"
+          python3 -c "import scipy; assert scipy.__version__ == '1.14.1', scipy.__version__"
 
       # Orden tecnica COMPLETA, punto 0: los activos reales estan VERSIONADOS en
       # el repositorio. Sin cache de GitHub para GLB, audio ni texturas: cada
