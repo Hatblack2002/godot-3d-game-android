@@ -13,7 +13,9 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D orm_tex : hint_roughness_g, filter_linear_mipmap_anisotropic, repeat_enable;
+// hint_default_white: los GLB de Quaternius NO traen mapa ORM; sin textura el
+// default blanco da ROUGHNESS=1 y AO=1 (follaje mate, sin brillo de espejo).
+uniform sampler2D orm_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float uv_scale = 1.0;
 uniform float tree_height = 3.0;
 uniform float wind_strength = 0.10;

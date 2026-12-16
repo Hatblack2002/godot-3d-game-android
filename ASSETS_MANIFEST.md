@@ -1,31 +1,18 @@
-# ambientCG mobile texture manifest
-
-All source materials are ambientCG CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
-
-CI downloads 1K-JPG archives for Grass001, Ground048 and Rock063. It retains Color and packed ORM maps. ORM channels: R=Roughness, G=Ambient Occlusion, B=255. CI writes exact dimensions and SHA256 for every final map.
-
-| Material | ID | Page | Direct 1K ZIP |
-|---|---|---|---|
-| Grass | Grass001 | https://ambientcg.com/view?id=Grass001 | https://ambientcg.com/get?file=Grass001_1K-JPG.zip |
-| Soil | Ground048 | https://ambientcg.com/view?id=Ground048 | https://ambientcg.com/get?file=Ground048_1K-JPG.zip |
-| Rock | Rock063 | https://ambientcg.com/view?id=Rock063 | https://ambientcg.com/get?file=Rock063_1K-JPG.zip |
-
-Shader budget: 12 static texture() call sites maximum. Planar Color/ORM sampling is used by default; only steep rock surfaces use triplanar projection. No distance second-scale sampling. Runtime worst case is 10 reads per pixel.
 
 ## Vegetación y personaje GLB (descarga CI — orden técnica del propietario)
 
-GLB reales descargados en cada build de Actions (sin primitivas). Superficies renombradas a trunk*/foliage* para el viento por copa; mapa ARM reempaquetado a la convención del PLAN (R=roughness, G=AO).
+GLB reales descargados en cada build de Actions (sin primitivas). Superficies renombradas a trunk*/foliage* para el viento por copa; mapa ARM reempaquetado a la convención del PLAN (R=roughness, G=AO); texturas embebidas reescaladas a 512 px (orden APK <= 50 MB y textura 512 en árboles).
 
 | ID | Tipo | URL exacta | Licencia | Triángulos | Materiales | SHA256 | Archivo |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| island_tree_01 | tree | https://api.polyhaven.com/files/island_tree_01 | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 5696 | trunk, foliage, trunk_2 | fc628995e05995cf5d3b5008bcf40225da1fc4e96a682af0fee95db599fa9939 | assets/vegetation/tree_a.glb |
-| island_tree_02 | tree | https://api.polyhaven.com/files/island_tree_02 | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 5611 | trunk, foliage, trunk_2 | c8db3aba8cd5d01cce5737b3790e865544f6186ba0c7f3344173371015864a05 | assets/vegetation/tree_b.glb |
-| shrub_03 | shrub | https://api.polyhaven.com/files/shrub_03 | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 1892 | foliage | 59d3801216fd95c5e67c3eab2c4798de3bde6c084ca9ff5b0e131eef1834b72d | assets/vegetation/shrub_a.glb |
-| weed_plant_02 | shrub | https://api.polyhaven.com/files/weed_plant_02 | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 1893 | foliage | c61f9623ac6a0b3d0dc36498c4d87a0e23232c567d2788b9b4733590282673a3 | assets/vegetation/shrub_b.glb |
-| rock_07 | rock | https://api.polyhaven.com/files/rock_07 | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 1420 | rock | 7987678824ae1be7c7ea9a9ef0acdf38c51a08c527b2eccdff8e116ce8ca26b2 | assets/vegetation/rock_a.glb |
-| rock_09 | rock | https://api.polyhaven.com/files/rock_09 | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 1422 | rock | a85fd9e76ea484519e2afda22491937fe53f85c140a89de0c79c9a0894d07200 | assets/vegetation/rock_b.glb |
-| namaqualand_boulder_02 | rock | https://api.polyhaven.com/files/namaqualand_boulder_02 | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 1425 | rock | 50cf2c8d0225823f7a1300fc0fe11abe898c5546f18593ef82348de842a8e82d | assets/vegetation/rock_c.glb |
-| CesiumMan | character | https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb | CC-BY 4.0 — https://creativecommons.org/licenses/by/4.0/ Att | 4672 | Cesium_Man-effect | b7001eaeea8254bd44773bcd247e78696d94169388fbb2a1800fc69434e777d9 | assets/character/character.glb |
+| CommonTree_5 | tree | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/CommonTre | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 2848 | trunk, foliage | a4eb5368663ea44d4c607dd7f1ca5502104e288bfdb331a39f923b43caff2281 | assets/vegetation/tree_a.glb |
+| Pine_5 | tree | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Pine_5.gl | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 1646 | trunk, foliage | 2de03a32d618472785d919a9412e27a2353018e4357628f139dad03ab7cec6b7 | assets/vegetation/tree_b.glb |
+| Bush_Common | shrub | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Bush_Comm | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 900 | foliage | ecd5d22e881f749e14c48e289b7519acc915488c81fdef1e323b2cb8b9924eee | assets/vegetation/shrub_a.glb |
+| Bush_Common_Flowers | shrub | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Bush_Comm | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 1368 | foliage, foliage_2 | 411c32ef31ef506b7450ee98fa1ce0769f02cbbcfa731c4cde9efffa82f2943a | assets/vegetation/shrub_b.glb |
+| Rock_Medium_1 | rock | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Rock_Medi | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 342 | rock | 25fc423ac3e06cb6e3e4fc253e6415a954c6f766549d72c1ac7428cdb50806d3 | assets/vegetation/rock_a.glb |
+| Rock_Medium_2 | rock | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Rock_Medi | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 244 | rock | 492f303932f79639c264cde5dbb7e4cace2966768eb0c1d287b1df75a1e55090 | assets/vegetation/rock_b.glb |
+| Rock_Medium_3 | rock | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Rock_Medi | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 522 | rock | 2f33f323125369b0ad76f32c7a9bfee9e4b1deb8df70c3d79e1bbf109a6f637e | assets/vegetation/rock_c.glb |
+| KayKit_Knight | character | https://raw.githubusercontent.com/DarkRewar/SurvivorsStarterKit/main/addons/kaykit_characters/Knight.glb | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 6952 | knight_texture | 69c470cf63e3bdefa690d2092841130dae9125c5a26fe20ffb529443f54c8055 | assets/character/character.glb |
 
-Presupuestos: árbol <= 6000 tris, arbusto <= 2000 tris, roca <= 1500 tris (simplificados con gltf-transform simplify cuando la fuente los excede).
+Presupuestos (orden 0.3.2): árbol <= 3000 tris con copa sólida, arbusto <= 2000 tris, roca <= 1500 tris (simplificados con gltf-transform simplify cuando la fuente los excede). Texturas GLB a 512 px. Personaje: KayKit Knight CC0 con textura y animaciones Idle/Walking_A/Running_A/Jump_Start/Jump_Land.
 

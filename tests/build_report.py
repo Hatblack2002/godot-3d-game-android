@@ -187,13 +187,36 @@ def main() -> None:
             probe_detail = ", ".join(f"{k}={v}" for k, v in fields.items())
             probe_state = "VERDE" if fields.get("ok") == "true" else "ROJO"
     lines += [
-        "## Personaje y controles táctiles (orden tecnica punto 3)",
+        "## Personaje y controles táctiles (orden tecnica punto 3 / 0.3.2 prioridad 1)",
         f"- Sonda headless de Main.tscn: {probe_state}",
         f"- {probe_detail}",
-        "- CesiumMan.glb (CC-BY 4.0) + player.gd + TouchControls (joystick, arrastre de",
+        "- KayKit 'Knight'.glb (CC0, textura embebida, Idle/Walking_A/Running_A/Jump) "
+        "+ player.gd + TouchControls (joystick, arrastre de",
         "  camara, botón SALTAR) + HUD con FPS real y media móvil de 5 s.",
         "",
     ]
+
+    # Prueba headless de movimiento (orden 0.3.2, prioridad 1)
+    move_state = "PENDIENTE"
+    move_detail = "sin movement-test.log (paso no ejecutado)"
+    movement_path = ROOT / "movement-test.log"
+    if movement_path.is_file():
+        movement_text = movement_path.read_text(errors="replace")
+        move_match = re.search(r"PLAYER_MOVE_TEST (.+)", movement_text)
+        pos_logs = len(re.findall(r"PLAYER_POS x=", movement_text))
+        if move_match:
+            move_fields = dict(pair.split("=", 1) for pair in move_match.group(1).split())
+            move_state = "VERDE" if move_fields.get("ok") == "true" else "ROJO"
+            move_detail = (f"dist={move_fields.get('dist')} m, "
+                           f"on_floor={move_fields.get('on_floor')}, {pos_logs} logs PLAYER_POS")
+            lines.append(f"- Movimiento headless (input simulado): dist={move_fields.get('dist')} m "
+                         f"on_floor={move_fields.get('on_floor')} ({move_state})")
+        else:
+            move_state = "ROJO"
+            move_detail = "PLAYER_MOVE_TEST ausente en movement-test.log"
+            lines.append("- Movimiento headless: PLAYER_MOVE_TEST ausente (ROJO)")
+        lines.append(f"- Logs PLAYER_POS (cada 1 s): {pos_logs}")
+        lines.append("")
 
     # Capturas
     main_png = ROOT / "artifacts/main-scene.png"
@@ -245,6 +268,8 @@ def main() -> None:
             (closeup_png, "Primer plano de materiales"),
             (vegetation_png, "Primer plano de vegetacion GLB"),
             (player_png, "Vista tercera persona del personaje"),
+            (ROOT / "artifacts/move-seq-1.png", "Secuencia de movimiento (posicion 1)"),
+            (ROOT / "artifacts/move-seq-2.png", "Secuencia de movimiento (posicion 2)"),
         ):
             if png.is_file():
                 c = image_metrics(png)
@@ -258,14 +283,18 @@ def main() -> None:
         lines.append("- Principal: PENDIENTE (no encontrada)")
     lines.append("")
 
-    # APK
+    # APK (orden 0.3.2: <= 50 MB)
     lines += ["## APK"]
+    apk_state = "PENDIENTE"
+    apk_detail = "sin APK en este run"
     apks = sorted(glob.glob(str(ROOT / "build/android/*.apk")))
     if apks:
         apk = Path(apks[-1])
         size_mb = apk.stat().st_size / 1048576.0
-        over = " (ROJO: supera 500 MB)" if apk.stat().st_size > 500 * 1048576 else ""
-        lines.append(f"- {apk.name}: {size_mb:.1f} MB{over}")
+        apk_state = "VERDE" if apk.stat().st_size <= 50 * 1048576 else "ROJO"
+        apk_detail = f"{apk.name}: {size_mb:.1f} MB (release firmado, limite 50 MB)"
+        lines.append(f"- {apk.name}: {size_mb:.1f} MB "
+                     + ("(ROJO: supera 50 MB — orden 0.3.2)" if apk_state == "ROJO" else "(VERDE: <= 50 MB)"))
     else:
         lines.append("- PENDIENTE: sin APK en este run (alguna validacion fallo o el paso no se ejecuto)")
     lines.append("")
@@ -288,14 +317,22 @@ def main() -> None:
         f"{'VERDE' if wind_state == 'VERDE' and wind.get('state') == 'VERDE' else 'PENDIENTE' if wind_state == 'PENDIENTE' else 'ROJO'} | "
         f"log: {'WIND_SHADER_ACTIVE=true surface=' + wind_match.group(1) if wind_match else 'sin log'}; "
         f"capturas: {wind['detail']} |",
-        f"| 5 | Personaje humanoide animado, CharacterBody3D, cámara 3.ª persona y controles táctiles | "
+        f"| 5 | Personaje humanoide animado (textura + idle/walk/run), CharacterBody3D, "
+        f"cámara 3.ª persona y controles táctiles | "
         f"{probe_state} | {probe_detail[:90]} |",
         f"| 6 | Shader <= 12 lecturas/píxel, assets 1K/ORM, culling y niebla | "
         f"{shader_state} | peor caso {analysis['worst_case']}, niebla FOG_MODE_DEPTH exacta |",
-        "| 7 | Capturas y APK publicados como artifact de Actions con enlace directo | VERDE | "
-        "screenshots-build-N, apk-build-N (paso 'Write summary links') |",
-        "| 8 | Instalado en el teléfono por el propietario: aspecto + FPS reales >= 30 (HUD) | PENDIENTE | "
-        "requiere el teléfono; los FPS de xvfb NO cuentan |",
+        f"| 7 | Movimiento headless verificado (input simulado cambia la posición) + "
+        f"secuencia de 2 capturas | "
+        f"{move_state if move_state else 'PENDIENTE'} | "
+        f"{move_detail if move_detail else 'sin movement-test.log'} |",
+        f"| 8 | APK release firmado <= 50 MB (orden 0.3.2) | "
+        f"{apk_state} | {apk_detail} |",
+        f"| 9 | Capturas y APK publicados como artifact de Actions con enlace directo | VERDE | "
+        f"screenshots-build-N, apk-build-N (paso 'Write summary links') |",
+        f"| 10 | Instalado en el teléfono por el propietario: personaje visible, movimiento "
+        f"táctil funcional, APK <= 50 MB y FPS reales >= 30 (HUD) | PENDIENTE | "
+        f"requiere el teléfono; los FPS de xvfb NO cuentan |",
         "",
     ]
 

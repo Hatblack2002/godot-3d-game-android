@@ -5,6 +5,8 @@ const VEGETATION_PATH := "res://artifacts/vegetation-main-scene.png"
 const WIND_T0_PATH := "res://artifacts/wind_t0.png"
 const WIND_T1_PATH := "res://artifacts/wind_t1.png"
 const PLAYER_PATH := "res://artifacts/player-view.png"
+const MOVE_1_PATH := "res://artifacts/move-seq-1.png"
+const MOVE_2_PATH := "res://artifacts/move-seq-2.png"
 
 func _initialize() -> void:
     call_deferred("_capture_main_scene")
@@ -66,8 +68,8 @@ func _capture_main_scene() -> void:
         await process_frame
     if not _save_shot(WIND_T1_PATH):
         return
-    # Fourth angle: third-person view of the animated humanoid player (orden
-    # técnica punto 3): el personaje debe verse en el mundo.
+    # Fourth angle: third-person close view of the animated humanoid player
+    # (orden 0.3.2, punto 5): el personaje con textura debe verse de cerca.
     var player_camera := world.get_node_or_null("Player/CameraRig/SpringArm3D/Camera3D") as Camera3D
     if player_camera == null:
         push_error("Player third-person camera not found")
@@ -76,8 +78,36 @@ func _capture_main_scene() -> void:
     player_camera.make_current()
     for frame in range(40):
         await process_frame
-    if _save_shot(PLAYER_PATH):
-        quit(0)
+    if not _save_shot(PLAYER_PATH):
+        return
+    # Secuencia de movimiento (orden 0.3.2, punto 5): dos capturas con la
+    # posición distinta del jugador, escribiendo input_dir como el joystick.
+    var player := world.get_node_or_null("Player")
+    if player == null or not (player is CharacterBody3D):
+        push_error("Player not found for movement sequence")
+        quit(1)
+        return
+    var character := player as CharacterBody3D
+    character.set("input_dir", Vector2(0.4, 1.0))
+    for frame in range(75):
+        await physics_frame
+    var pos1 := (player as Node3D).global_position
+    if not _save_shot(MOVE_1_PATH):
+        return
+    for frame in range(75):
+        await physics_frame
+    var pos2 := (player as Node3D).global_position
+    if not _save_shot(MOVE_2_PATH):
+        return
+    character.set("input_dir", Vector2.ZERO)
+    var distance := pos1.distance_to(pos2)
+    print("MOVE_SEQ pos1=%.2f,%.2f,%.2f pos2=%.2f,%.2f,%.2f dist=%.2f" % [
+        pos1.x, pos1.y, pos1.z, pos2.x, pos2.y, pos2.z, distance])
+    if distance < 1.5:
+        push_error("Movement sequence too short: %.2f m in 150 physics frames" % distance)
+        quit(1)
+        return
+    quit(0)
 
 func _save_shot(output_path: String) -> bool:
     var image := root.get_texture().get_image()

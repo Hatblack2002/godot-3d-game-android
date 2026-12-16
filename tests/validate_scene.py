@@ -38,7 +38,8 @@ def main() -> None:
     else:
         fields = dict(pair.split("=", 1) for pair in match.group(1).split())
         expected_true = ("player", "joystick", "jump", "touch_controls",
-                         "animplayer", "heightmap", "ok")
+                         "animplayer", "heightmap", "character_mesh",
+                         "idle", "walk", "run", "ok")
         for key in expected_true:
             if fields.get(key) != "true":
                 errors.append(f"SCENE_PROBE {key}={fields.get(key)} (se esperaba true)")

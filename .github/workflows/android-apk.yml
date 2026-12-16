@@ -111,6 +111,16 @@ jobs:
           set -o pipefail
           GODOT_BIN="./Godot_v4.8-stable_linux.x86_64" python3 tests/validate_scene.py 2>&1 | tee scene-probe.log
 
+      - name: Headless movement test (orden 0.3.2, prioridad 1 — input simulado)
+        shell: bash
+        run: |
+          set -o pipefail
+          GODOT_BIN="./Godot_v4.8-stable_linux.x86_64" python3 tests/validate_movement.py 2>&1 | tee movement-test.log
+          if grep -qE "ERROR:|SCRIPT ERROR:" movement-test.log; then
+            echo "Movement test reported engine errors."
+            exit 1
+          fi
+
       - name: Capture main scene with xvfb and software rendering
         shell: bash
         run: |
@@ -148,19 +158,28 @@ jobs:
         run: |
           python3 tests/validate_vegetation.py
 
-      - name: Export Android ARM64 debug APK
+      - name: Export Android ARM64 release APK (orden 0.3.2, APK <= 50 MB)
         run: |
           mkdir -p build/android
-          ./Godot_v4.8-stable_linux.x86_64 --headless --path "$GITHUB_WORKSPACE" --export-debug "Android" "build/android/android-3d-game-build-${GITHUB_RUN_NUMBER}.apk"
+          # Keystore efímero para firmar la release (instalable en el teléfono);
+          # no contiene secretos del repo y se regenera en cada run.
+          keytool -genkeypair -v -keystore release.keystore -alias android3d \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass android3dgame_ci -keypass android3dgame_ci \
+            -dname "CN=Android 3D Game CI, OU=Dev, O=Personal, L=Web, S=Web, C=DO"
+          sed -i "s|version/code=1|version/code=${GITHUB_RUN_NUMBER}|" export_presets.cfg
+          sed -i "/^\[preset.0.options\]/a keystore/release=\"$GITHUB_WORKSPACE/release.keystore\"\nkeystore/release_user=\"android3d\"\nkeystore/release_password=\"android3dgame_ci\"" export_presets.cfg
+          ./Godot_v4.8-stable_linux.x86_64 --headless --path "$GITHUB_WORKSPACE" --export-release "Android" "build/android/android-3d-game-build-${GITHUB_RUN_NUMBER}.apk"
           APK="build/android/android-3d-game-build-${GITHUB_RUN_NUMBER}.apk"
           test -s "$APK"
           SIZE_BYTES=$(stat -c%s "$APK")
-          MAX_BYTES=$((500 * 1024 * 1024))
+          MAX_BYTES=$((50 * 1024 * 1024))
           if [ "$SIZE_BYTES" -gt "$MAX_BYTES" ]; then
-            echo "APK exceeds 500 MB: $SIZE_BYTES bytes"
+            echo "APK exceeds 50 MB (orden 0.3.2): $SIZE_BYTES bytes"
             exit 1
           fi
           ls -lh "$APK"
+          echo "APK_SIZE_BYTES=$SIZE_BYTES" >> "$GITHUB_ENV"
 
       - name: Generate project build report
         if: always()
@@ -177,6 +196,7 @@ jobs:
             artifacts/*.png
             capture.log
             scene-probe.log
+            movement-test.log
             ASSETS_MANIFEST.md
           if-no-files-found: error
           retention-days: 14

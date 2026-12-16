@@ -1,9 +1,10 @@
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
-// Presupuesto de lecturas de textura por píxel (orden técnica, punto 5):
-//   hierba color+ORM: 2 · tierra color+ORM: 2 · roca color triplanar: 3
-//   roca ORM planar: 1 · detalle a dos escalas: 2 · ruido macro: 1  =  11 (<= 12)
+// Presupuesto de lecturas de textura por píxel (orden técnica, punto 5;
+// límite 12): hierba color+ORM: 2 · tierra color+ORM: 2 · roca color
+// triplanar: 3 · roca ORM planar: 1 · detalle a dos escalas: 2 ·
+// macro a dos frecuencias (mismo sampler): 2  =  12 (<= 12)
 // Mezcla fotográfica sin "parches planos": pesos con ruido real de baja
 // frecuencia (macro_noise) y detalle a dos escalas (detail_tex), más núcleos
 // deterministas exclusivos: cumbres -> roca, valles/anillos -> tierra,
@@ -46,7 +47,11 @@ void fragment() {
     float slope = clamp(1.0 - n.y, 0.0, 1.0);
     float alt = clamp((world_pos.y - min_h) / max(max_h - min_h, 0.001), 0.0, 1.0);
     // Ruido real CC0 (2 escalas de detalle + macro de baja frecuencia).
-    float macro = texture(macro_noise, world_pos.xz * 0.0025).r;
+    // Orden 0.3.2 (punto 4): frecuencia de mezcla MÁS FINA para que las
+    // manchas verde/marrón no parezcan pintura (macro 0.0025 -> 0.010 y
+    // núcleos de tierra a ~10 m en vez de ~30 m).
+    float macro = texture(macro_noise, world_pos.xz * 0.010).r;
+    float macro2 = texture(macro_noise, world_pos.xz * 0.031).r;
     float detail1 = texture(detail_tex, world_pos.xz * 0.08).r;
     float detail2 = texture(detail_tex, world_pos.xz * 0.35).r;
 
@@ -56,17 +61,19 @@ void fragment() {
     float meadow = smoothstep(0.30, 0.45, alt)
             * (1.0 - smoothstep(0.55, 0.75, alt))
             * (1.0 - smoothstep(0.10, 0.18, slope));
-    // Núcleos de tierra deterministas cada ~30 m: el orden exige que la tierra
-    // domine >= 0.8 en zonas concretas (anillos/valles); el ruido macro y el
+    // Núcleos de tierra deterministas cada ~10 m (orden 0.3.2: manchas más
+    // finas): la tierra domina >= 0.8 en anillos/valles; el ruido macro y el
     // detalle rompen sus bordes para que no sean manchas planas de color.
-    float patch = 0.5 + 0.5 * sin(world_pos.x * 0.20 + sin(world_pos.z * 0.28) * 1.9)
-                        * sin(world_pos.z * 0.17 + sin(world_pos.x * 0.23) * 1.6);
+    float patch = 0.5 + 0.5 * sin(world_pos.x * 0.62 + sin(world_pos.z * 0.85) * 1.9)
+                        * sin(world_pos.z * 0.53 + sin(world_pos.x * 0.71) * 1.6);
     float soil_core = smoothstep(0.45, 0.68, patch);
 
-    // Pesos base con ruido macro, como en la orden técnica.
-    float rock_w = smoothstep(0.30, 0.58, slope + (alt - 0.55) * 0.55 + (macro - 0.5) * 0.18);
+    // Pesos base con ruido macro a dos escalas (orden 0.3.2: mezcla más fina
+    // sin grano de pintura).
+    float macro_mix = macro * 0.62 + macro2 * 0.38;
+    float rock_w = smoothstep(0.30, 0.58, slope + (alt - 0.55) * 0.55 + (macro_mix - 0.5) * 0.24);
     rock_w = max(rock_w, smoothstep(0.70, 0.88, alt));            // núcleo roca: cumbres altas
-    float soil_w = smoothstep(0.42, 0.72, macro * 0.80 + (1.0 - alt) * 0.45 - slope * 0.8);
+    float soil_w = smoothstep(0.42, 0.72, macro_mix * 0.80 + (1.0 - alt) * 0.45 - slope * 0.8);
     soil_w *= (1.0 - meadow * 0.9);                               // praderas quedan en hierba
     soil_w = max(soil_w, smoothstep(0.78, 0.92, 1.0 - alt));      // núcleo tierra: valles
     soil_w = max(soil_w, ring * 0.85);                            // núcleo tierra: anillos

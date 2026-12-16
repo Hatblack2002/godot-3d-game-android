@@ -1,5 +1,5 @@
 extends Control
-const BUILD_VERSION := "0.4.1"
+const BUILD_VERSION := "0.4.2"
 var diagnostics_label: Label
 var _fps_samples: Array = []  # [tiempo, fps]
 

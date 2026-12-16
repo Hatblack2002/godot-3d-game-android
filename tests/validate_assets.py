@@ -297,7 +297,7 @@ def main() -> None:
     sys.path.insert(0, str(ROOT / "tools"))
     from download_vegetation import count_triangles, material_names, parse_glb
 
-    budgets = {"tree": 6000, "shrub": 2000, "rock": 1500}
+    budgets = {"tree": 3000, "shrub": 2000, "rock": 1500}
     expected_assets = {
         "tree_a.glb": "tree", "tree_b.glb": "tree",
         "shrub_a.glb": "shrub", "shrub_b.glb": "shrub",
@@ -329,9 +329,21 @@ def main() -> None:
     else:
         char_gltf, _bin = parse_glb(character_path.read_bytes())
         char_anims = len(char_gltf.get("animations", []))
-        print(f"CHARACTER_GLB triangles={count_triangles(char_gltf)} animations={char_anims}")
-        if char_anims < 1:
-            errors.append("CesiumMan.glb sin animaciones")
+        char_imgs = len(char_gltf.get("images", []))
+        anim_names = [a.get("name", "") for a in char_gltf.get("animations", [])]
+        print(f"CHARACTER_GLB triangles={count_triangles(char_gltf)} animations={char_anims} "
+              f"images={char_imgs} names={anim_names}")
+        if char_anims < 3:
+            errors.append("character.glb sin al menos 3 animaciones (idle/walk/run)")
+        if not any(n.lower().startswith("idle") for n in anim_names):
+            errors.append("character.glb sin animación idle")
+        if not any(n.lower().startswith("walk") for n in anim_names):
+            errors.append("character.glb sin animación walk")
+        if not any(n.lower().startswith("run") or n.lower().startswith("jog")
+                   for n in anim_names):
+            errors.append("character.glb sin animación run")
+        if char_imgs < 1:
+            errors.append("character.glb sin textura embebida (material blanco prohibido)")
         digest = hashlib.sha256(character_path.read_bytes()).hexdigest()
         if manifest_text and digest not in manifest_text:
             errors.append("SHA256 del personaje no está en ASSETS_MANIFEST.md")

@@ -48,29 +48,31 @@ func _ready() -> void:
         add_child(_factory)
         _stats = _load_stats()
         # campo, prototipo, cantidad, pendiente_max, var_escala, semilla, sombras,
-        # inclinacion aleatoria, alinear_a_normal, escala_base.
-        # Cantidades ajustadas a los GLB reales (presupuesto móvil ~1.4 M tris).
-        _add_field("Pines", "glb:tree_a", 75, 32.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.45, 12345, true,
-                        Vector3(0, 360, 0), false, 1.15)
-        _add_field("BroadleafTrees", "glb:tree_b", 65, 28.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.45, 23456, true,
-                        Vector3(0, 360, 0), false, 1.30)
+        # inclinacion aleatoria, alinear_a_normal, altura_objetivo_en_metros.
+        # Orden 0.3.2: la escala del prototipo se NORMALIZA por altura real del
+        # GLB (medida al instanciar) para que ninguna instancia crezca hasta
+        # cúpulas gigantes (defecto del build #68: RocksB base_scale=6.0).
+        _add_field("Pines", "glb:tree_b", 75, 32.0,
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.40, 12345, true,
+                        Vector3(0, 360, 0), false, 8.5)
+        _add_field("BroadleafTrees", "glb:tree_a", 65, 28.0,
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.40, 23456, true,
+                        Vector3(0, 360, 0), false, 7.0)
         _add_field("ShrubsA", "glb:shrub_a", 80, 36.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.50, 34567, false,
-                        Vector3(0, 360, 0), false, 1.60)
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.40, 34567, false,
+                        Vector3(0, 360, 0), false, 1.4)
         _add_field("ShrubsB", "glb:shrub_b", 80, 30.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.50, 45678, false,
-                        Vector3(0, 360, 0), false, 2.60)
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.40, 45678, false,
+                        Vector3(0, 360, 0), false, 1.3)
         _add_field("RocksA", "glb:rock_a", 40, 85.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.50, 54321, true,
-                        Vector3(12, 360, 12), true, 4.50)
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.35, 54321, true,
+                        Vector3(12, 360, 12), true, 1.5)
         _add_field("RocksB", "glb:rock_b", 40, 85.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.50, 65432, true,
-                        Vector3(12, 360, 12), true, 6.00)
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.35, 65432, true,
+                        Vector3(12, 360, 12), true, 1.4)
         _add_field("RocksC", "glb:rock_c", 40, 80.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.40, 76543, true,
-                        Vector3(12, 360, 12), true, 1.25)
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.35, 76543, true,
+                        Vector3(12, 360, 12), true, 1.6)
         _add_field("FlowersWhite", "proto:FlowerWhite", 480, 20.0,
                         Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.45, 87654, false,
                         Vector3(0, 360, 0), false, 1.0)
@@ -94,7 +96,7 @@ func _load_stats() -> Dictionary:
         return data if data is Dictionary else {}
 
 
-func _build_prototype(field_name: String, spec: String, base_scale: float) -> Node3D:
+func _build_prototype(field_name: String, spec: String, target_height_m: float) -> Node3D:
         var root := Node3D.new()
         root.name = "Prototype"
         if spec.begins_with("glb:"):
@@ -106,14 +108,24 @@ func _build_prototype(field_name: String, spec: String, base_scale: float) -> No
                 var model := packed.instantiate() as Node3D
                 root.add_child(model)
                 var height := _measure_height(model)
+                # Normaliza: la instancia final mide target_height_m sin importar
+                # la escala nativa del GLB (orden 0.3.2, anti "cúpula gigante").
+                var final_scale := 1.0
+                if height > 0.1:
+                        final_scale = target_height_m / height
+                        root.scale = Vector3.ONE * final_scale
+                print("PROTO_HEIGHT field=%s native=%.2fm target=%.2fm scale=%.2f" % [
+                        field_name.to_lower(), height, target_height_m, final_scale])
+                # La máscara del shader de viento divide VERTEX.y por la altura
+                # del modelo en espacio LOCAL (glTF viene en metros), por eso
+                # se pasa la altura nativa, no la escalada.
                 var foliage_surfaces := _apply_foliage_wind(model, height)
                 if foliage_surfaces > 0:
                         _wind_surfaces[field_name] = foliage_surfaces
-                root.scale = Vector3.ONE * base_scale
         else:
                 var proto := _factory.call("build_prototype", spec.trim_prefix("proto:")) as Node3D
                 root.add_child(proto)
-                root.scale = Vector3.ONE * base_scale
+                root.scale = Vector3.ONE * target_height_m
         return root
 
 
@@ -146,8 +158,16 @@ func _apply_foliage_wind(model: Node3D, model_height: float) -> int:
                                                 var smat := ShaderMaterial.new()
                                                 smat.shader = WindShader
                                                 smat.set_shader_parameter("albedo_tex", std.albedo_texture)
-                                                smat.set_shader_parameter("normal_tex", std.normal_texture)
-                                                smat.set_shader_parameter("orm_tex", std.roughness_texture)
+                                                # Los GLB de Quaternius traen solo albedo en
+                                                # la copa (el tronco sí trae normal); sin
+                                                # textura se asigna un plano 1x1 para no
+                                                # depender del default del motor.
+                                                smat.set_shader_parameter("normal_tex",
+                                                        std.normal_texture if std.normal_texture != null
+                                                        else _flat_texture(Color(0.5, 0.5, 1.0)))
+                                                smat.set_shader_parameter("orm_tex",
+                                                        std.roughness_texture if std.roughness_texture != null
+                                                        else _flat_texture(Color.WHITE))
                                                 smat.set_shader_parameter("uv_scale", 1.0)
                                                 smat.set_shader_parameter("tree_height", max(model_height, 0.5))
                                                 smat.set_shader_parameter("wind_strength", 0.10)
@@ -165,6 +185,14 @@ func _apply_foliage_wind(model: Node3D, model_height: float) -> int:
 func _material_name_of(mesh: Mesh, surface: int) -> String:
         var material := mesh.surface_get_material(surface)
         return material.resource_name.to_lower() if material != null else ""
+
+
+func _flat_texture(color: Color) -> ImageTexture:
+        # Textura 1x1 para sustituir mapas ausentes (normal plano, ORM blanco):
+        # determinista y sin depender del comportamiento de samplers sin bindear.
+        var image := Image.create(1, 1, false, Image.FORMAT_RGB8)
+        image.fill(color)
+        return ImageTexture.create_from_image(image)
 
 
 func _is_foliage_name(name: String) -> bool:

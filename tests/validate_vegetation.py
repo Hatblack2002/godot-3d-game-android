@@ -152,6 +152,25 @@ if stats_path.is_file():
         errors.append("vegetation_stats.json: mínimo 2 árboles, 2 arbustos, 3 rocas")
     if stats.get("TREE_MODELS") != "real":
         errors.append("vegetation_stats.json TREE_MODELS debe ser 'real'")
+    # Orden 0.3.2: árbol <= 3000 tris (copa sólida), arbusto <= 2000, roca <= 1500.
+    budgets = stats.get("budgets", {})
+    if budgets.get("tree") != 3000:
+        errors.append(f"vegetation_stats.json budgets.tree={budgets.get('tree')} "
+                      "(la orden 0.3.2 exige 3000)")
+    kind_budget = {"tree": 3000, "shrub": 2000, "rock": 1500}
+    kind_of = {}
+    for summary_file in stats.get("triangles", {}):
+        if summary_file.startswith("tree"):
+            kind_of[summary_file] = "tree"
+        elif summary_file.startswith("shrub"):
+            kind_of[summary_file] = "shrub"
+        elif summary_file.startswith("rock"):
+            kind_of[summary_file] = "rock"
+    for summary_file, tri_count in stats.get("triangles", {}).items():
+        limit = kind_budget.get(kind_of.get(summary_file, ""), None)
+        if limit is not None and tri_count > limit:
+            errors.append(f"{summary_file}: {tri_count} tris exceden el presupuesto "
+                          f"{limit} (orden 0.3.2)")
 else:
     errors.append("Falta assets/vegetation/vegetation_stats.json (descarga CI)")
 

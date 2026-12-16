@@ -181,6 +181,55 @@ far = 500 para el terreno de 400 m. Si el borde vuelve a verse: ampliar a
    FPS reales >= 30 (HUD en pantalla). Los FPS de xvfb no cuentan.
 Hasta entonces, no avanzar a Fase 3.
 
+### Orden 0.3.2 del propietario (2026-12-16, build #69) — correcciones tras el run #68
+El propietario revisó los artifacts del build #68 en el teléfono y dio esta lista
+de defectos. Se aplicaron estos cambios:
+
+1. **Personaje, cámara y movimiento (prioridad 1):**
+   - CesiumMan.glb DESCARTADO: su GLB binario upstream (glTF-Sample-Assets)
+     trae un atlas de logotipo verde/azul en lugar de la textura del personaje
+     (verificado: SHA b7001ea... sirve esa imagen) y solo trae "walk".
+     Reemplazado por **KayKit "Knight"** (CC0, Kay Lousberg): textura
+     1024x1024 embebida (reescalada a 512), animaciones Idle/Walking_A/
+     Running_A/Jump_Start/Jump_Land (el GLB original trae 76; se podan y
+     `gltf-transform prune` limpia los accessors huerfanos: 3.6 MB -> 544 KB).
+   - Escala del personaje normalizada a 1.8 m en runtime (PLAYER_MODEL log).
+   - Cámara: SpringArm3D length=4.5, rig a 1.8 m, collision_mask=1 (solo
+     terreno), Camera3D near=0.05 far=500.
+   - Joystick -> player.input_dir; corrección del mapeo: joystick arriba =
+     adelante (-Z local). Log PLAYER_POS cada 1 s. Nueva prueba headless
+     `tests/movement_probe.gd` + `tests/validate_movement.py`: simula input
+     y exige > 2 m de desplazamiento sobre la HeightMapShape3D.
+   - La "geometría blanca gigante" era namaqualand_boulder_02 a base_scale
+     alto (hasta 9x) — sustituido por Rock_Medium_1/2/3 de Quaternius y
+     **normalización de altura en runtime**: PROTO_HEIGHT field=... native=...
+     target=...; árboles 7-8.5 m, arbustos 1.3-1.4 m, rocas 1.4-1.6 m.
+2. **Árboles con copa real:** Poly Haven island_tree_01/02 DESCARTADOS (copa
+   en tarjetas alpha esparcidas = ramas secas; su malla fotogramétrica de
+   467 MB tampoco simplifica en memoria). Nuevos: **Quaternius Stylized
+   Nature** (CC0 con SPDX en el espejo series-ai/jam-ready-assets):
+   CommonTree_5 (3182 -> 2848 tris tras simplify) y Pine_5 (1646 tris),
+   copa SÓLIDA con materiales Bark*/Leaves* separados (viento solo en copa),
+   texturas reescaladas a 512 px.
+3. **APK <= 50 MB (gate duro en CI):**
+   - `project.godot`: importer_defaults texture `compress/mode=2` (VRAM
+     ETC2/ASTC) + `import_s3tc_bptc=false` (el build #68 empacaba texturas
+     raw: ~45 MB solo de .godot/imported).
+   - Texturas de todos los GLB reescaladas a 512 px (vegetación + personaje
+     bajan de 17.9 MB a 1.8 MB).
+   - Export **release** firmado con keystore efímero generado en CI
+     (antes export-debug con libgodot .so de 70 MB -> release ~la mitad).
+   - exclude_filter del preset: iconos/masks de ProtonScatter.
+   - Umbral del workflow: 50 * 1024 * 1024 bytes; build_report marca VERDE/ROJO.
+4. **Terreno:** frecuencia de mezcla más fina (macro 0.0025 -> 0.010 + segunda
+   frecuencia 0.031 del mismo sampler; núcleos de tierra de ~30 m a ~10 m);
+   presupuesto 11 -> 12 lecturas/píxel (sigue <= 12).
+5. **Capturas:** nueva secuencia de movimiento (move-seq-1/2.png con
+   posiciones distintas + MOVE_SEQ log y verificación de distancia >= 1.5 m)
+   y closeup tercera persona del personaje (player-view.png).
+6. Fase 2 sigue ABIERTA hasta la confirmación en el teléfono: personaje
+   visible, movimiento táctil funcional, APK <= 50 MB, FPS reales >= 30.
+
 ## 6. Fases posteriores (no iniciar antes de cerrar Fase 2)
 
 - **Fase 3:** ~~personaje humanoide, movimiento y cámara táctil~~ ADELANTADA a Fase 2 por orden del propietario (CesiumMan + Player.tscn + TouchControls ya integrados); queda pendiente aquí el refinado (run/idle con más clips, zoom).

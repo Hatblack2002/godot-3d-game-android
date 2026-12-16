@@ -1,22 +1,38 @@
 #!/usr/bin/env python3
 """Descarga vegetación y personaje reales (GLB) en CI — orden técnica del propietario.
 
-Fuentes (todas verificadas por API antes del commit de esta herramienta):
-- Poly Haven API (CC0): modelos fotogramétricos reales, sin primitivas.
-  https://api.polyhaven.com/assets?t=models filtrado por tags tree/shrub/rock/boulder.
-  Resolución de archivos: https://api.polyhaven.com/files/{slug} (entrada "gltf" 1k).
-- Khronos glTF-Sample-Assets: CesiumMan.glb (CC-BY 4.0) como personaje humanoide
-  animado (fallback estable autorizado por el propietario).
+Cambios de la orden 0.3.2 (build #69):
+- Árboles con COPA SÓLIDA: Quaternius "Stylized Nature" (CC0, SPDX en el
+  propio repo de origen). CommonTree/Pine tienen malla de copa CERRADA con
+  materiales separados Bark*/Leaves* (island_tree_01/02 de Poly Haven se
+  descartaron: copa en tarjetas alpha que se ve como ramas secas, y su malla
+  fotogramétrica de 467 MB no simplifica dentro del presupuesto de memoria).
+- Personaje: KayKit "Knight" (CC0, Kay Lousberg) con textura 1024x1024
+  embebida y animaciones Idle/Walking_A/Running_A/Jump. CesiumMan.glb se
+  descartó: su GLB binario upstream (glTF-Sample-Assets) trae un atlas de
+  logotipo en vez de la textura del personaje y solo trae "walk".
+- TODAS las texturas embebidas de los GLB se reescalan a 512 px (orden:
+  "Reducir a <= 3000 tris por arbol y textura 512 px" + APK <= 50 MB).
+- Las animaciones del personaje se podan a {Idle, Walking_A, Running_A,
+  Jump_Start, Jump_Land} y gltf-transform prune limpia los accessors
+  huerfanos (el GLB original pesa 3.6 MB solo de animaciones).
 
-Pipeline por modelo Poly Haven:
-  1. Descargar .gltf 1k + .bin + texturas (include del endpoint /files).
-  2. Renombrar superficies/materiales a trunk*/foliage* (obligatorio para aplicar
-     viento solo a la copa).
-  3. Reempaquetar el mapa metallicRoughness (ARM de Poly Haven: R=AO, G=rough,
-     B=metal) a la convención del PLAN: R=roughness, G=AO, B=metal.
+Fuentes (todas verificadas antes del commit de esta herramienta):
+- Quaternius Stylized Nature vía espejo GitHub series-ai/jam-ready-assets
+  (CC0 1.0, archivo License.txt con SPDX-License-Identifier: CC0-1.0 junto a
+  los modelos; https://quaternius.com/packs/stylizednaturemegakit.html).
+  Los blobs son Git LFS: se sirven con media.githubusercontent.com/media/...
+- KayKit Adventurers vía espejo GitHub (CC0): Knight.glb con textura y 76
+  animaciones; se registran la URL exacta y el LICENSE del espejo.
+
+Pipeline por modelo Quaternius:
+  1. Descargar {slug}.gltf + {slug}.bin + texturas PNG externas.
+  2. Renombrar materiales a trunk*/foliage* (Bark* -> trunk, Leaves/Leaf/
+     Flowers -> foliage; obligatorio para el viento por copa).
+  3. Reescalar TODAS las texturas a 512 px (PNG si tienen alfa, JPEG si no).
   4. Empaquetar un GLB único (JSON + BIN + imágenes embebidas).
-  5. Simplificar con gltf-transform simplify (npx) hasta el presupuesto de
-     triángulos: árbol <= 6000, arbusto <= 2000, roca <= 1500.
+  5. Simplificar con gltf-transform weld+simplify (npx) hasta el presupuesto:
+     árbol <= 3000, arbusto <= 2000, roca <= 1500 tris.
   6. Verificar materiales/triángulos, calcular SHA256 y registrar el manifiesto.
 
 Salidas: assets/vegetation/*.glb, assets/character/character.glb,
@@ -28,6 +44,7 @@ regeneran el manifiesto y el JSON de estadísticas.
 """
 from pathlib import Path
 import hashlib
+import io
 import json
 import ssl
 import struct
@@ -43,28 +60,38 @@ STATS_PATH = VEG_DIR / "vegetation_stats.json"
 MANIFEST_PATH = ROOT / "ASSETS_MANIFEST.md"
 
 CTX = ssl.create_default_context()
-UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) godot-android-ci/0.4"}
+UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) godot-android-ci/0.5"}
 
-POLY_HAVEN_LICENSE = ("CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ "
-                      "(Poly Haven, via api.polyhaven.com)")
-CESIUM_LICENSE = ("CC-BY 4.0 — https://creativecommons.org/licenses/by/4.0/ "
-                  "Attribution: 'Cesium Man' by Cesium / glTF-Sample-Assets (Khronos Group)")
-CESIUM_URL = ("https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/"
-              "Models/CesiumMan/glTF-Binary/CesiumMan.glb")
+KAYKIT_LICENSE = ("CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ "
+                  "KayKit 'Character Pack Adventurers' by Kay Lousberg, espejo: "
+                  "github.com/DarkRewar/SurvivorsStarterKit LICENSE-KayKit")
+KNIGHT_URL = ("https://raw.githubusercontent.com/DarkRewar/SurvivorsStarterKit/main/"
+              "addons/kaykit_characters/Knight.glb")
+# Quaternius Stylized Nature (CC0 1.0, License.txt con SPDX junto a los
+# modelos). Los binarios del espejo son Git LFS: sirven por media.githubusercontent.
+QUAT_BASE = ("https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/"
+             "quaternius-stylized-nature/3D/nature")
+QUAT_LICENSE = ("CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ "
+                "Quaternius 'Stylized Nature Mega Kit' (License.txt con SPDX CC0-1.0 "
+                "en el espejo github.com/series-ai/jam-ready-assets)")
 
 # Mínimo exigido por el propietario: 2 árboles, 2 arbustos, 3 rocas.
+# Orden 0.3.2: árboles con copa sólida cerrada y <= 3000 tris; textura 512 px.
+# CommonTree_5 (3182) y Pine_5 (1646) son las variantes con menos triángulos
+# que conservan la separación Bark*/Leaves* para el viento por copa.
 ASSETS = [
-    {"slug": "island_tree_01", "out": "tree_a.glb", "kind": "tree", "budget": 6000},
-    {"slug": "island_tree_02", "out": "tree_b.glb", "kind": "tree", "budget": 6000},
-    {"slug": "shrub_03", "out": "shrub_a.glb", "kind": "shrub", "budget": 2000},
-    {"slug": "weed_plant_02", "out": "shrub_b.glb", "kind": "shrub", "budget": 2000},
-    {"slug": "rock_07", "out": "rock_a.glb", "kind": "rock", "budget": 1500},
-    {"slug": "rock_09", "out": "rock_b.glb", "kind": "rock", "budget": 1500},
-    # boulder_01 se descartó empíricamente: su malla (66k tris) no simplifica por
-    # debajo de ~50k incluso con weld+error 1.0; namaqualand_boulder_02
-    # (fotogrametría real, ~1 m) simplifica limpio a <= 1500 tris.
-    {"slug": "namaqualand_boulder_02", "out": "rock_c.glb", "kind": "rock", "budget": 1500},
+    {"slug": "CommonTree_5", "out": "tree_a.glb", "kind": "tree", "budget": 3000},
+    {"slug": "Pine_5", "out": "tree_b.glb", "kind": "tree", "budget": 3000},
+    {"slug": "Bush_Common", "out": "shrub_a.glb", "kind": "shrub", "budget": 2000},
+    {"slug": "Bush_Common_Flowers", "out": "shrub_b.glb", "kind": "shrub", "budget": 2000},
+    {"slug": "Rock_Medium_1", "out": "rock_a.glb", "kind": "rock", "budget": 1500},
+    {"slug": "Rock_Medium_2", "out": "rock_b.glb", "kind": "rock", "budget": 1500},
+    {"slug": "Rock_Medium_3", "out": "rock_c.glb", "kind": "rock", "budget": 1500},
 ]
+
+# Animaciones que el personaje necesita (orden: idle/walk/run + salto).
+KEEP_ANIMS = {"Idle", "Walking_A", "Running_A", "Jump_Start", "Jump_Land"}
+TEXTURE_MAX_SIZE = 512
 
 TRUNK_WORDS = ("trunk", "bark", "branch", "stem", "wood", "dead")
 FOLIAGE_WORDS = ("leaf", "leaves", "foliage", "crown", "twig", "needle", "grass", "flower", "bush")
@@ -137,6 +164,10 @@ def parse_glb(data: bytes) -> tuple[dict, bytes]:
     return json.loads(json_data), bin_data
 
 
+def write_glb(path: Path, data: bytes) -> None:
+    path.write_bytes(data)
+
+
 def count_triangles(gltf: dict) -> int:
     total = 0
     for mesh in gltf.get("meshes", []):
@@ -198,42 +229,114 @@ def rename_materials(gltf: dict, kind: str) -> None:
                             else f"{fallback}_{counters[fallback]}")
 
 
-def repack_orm_images(gltf: dict, images: dict[int, bytes]) -> int:
-    """ARM de Poly Haven (R=AO, G=rough, B=metal) -> PLAN (R=rough, G=AO, B=metal).
-
-    Devuelve el numero de imagenes reempaquetadas. Godot importa el GLB y
-    asigna roughness_texture = este mapa; foliage_wind.gdshader lee .r como
-    roughness y .g como AO siguiendo la convencion del PLAN.
-    """
-    from io import BytesIO
-
+def _decode_image(raw: bytes):
     from PIL import Image
+    return Image.open(io.BytesIO(raw))
 
-    orm_texture_ids: set[int] = set()
-    for material in gltf.get("materials", []):
-        pbr = material.get("pbrMetallicRoughness", {})
-        mrt = pbr.get("metallicRoughnessTexture")
-        if mrt is not None:
-            orm_texture_ids.add(mrt["index"])
-    repacked = 0
-    for texture_index in sorted(orm_texture_ids):
-        texture = gltf.get("textures", [])[texture_index]
-        image_index = texture.get("source")
-        if image_index is None or image_index not in images:
+
+def _encode_image(im, quality: int = 88) -> bytes:
+    out = io.BytesIO()
+    if im.mode == "RGBA" and im.getextrema()[3][0] < 255:
+        # Canal alfa real (tarjetas de follaje): conservar PNG.
+        im.save(out, "PNG", optimize=True)
+        fmt = "png"
+    else:
+        im.convert("RGB").save(out, "JPEG", quality=quality, optimize=True)
+        fmt = "jpeg"
+    return out.getvalue(), fmt
+
+
+def resize_glb_textures(path: Path, max_size: int = TEXTURE_MAX_SIZE) -> int:
+    """Reescala TODAS las texturas embebidas del GLB a max_size px (orden 0.3.2).
+
+    Devuelve el número de imágenes reescaladas. Recorre las imágenes del GLB
+    re empaquetando el buffer binario completo (nueva estructura del archivo)."""
+    from PIL import Image
+    gltf, bin_data = parse_glb(path.read_bytes())
+    images = {}
+    bin_views = []
+    for index, view in enumerate(gltf.get("bufferViews", [])):
+        raw = bin_data[view["byteOffset"]:view["byteOffset"] + view["byteLength"]]
+        bin_views.append(raw)
+    image_views = set()
+    resized = 0
+    for image_index, image in enumerate(gltf.get("images", [])):
+        view_index = image.get("bufferView")
+        if view_index is None:
             continue
-        raw = images[image_index]
-        with Image.open(BytesIO(raw)) as im:
-            rgb = im.convert("RGB")
-            channels = list(rgb.split())
-            roughness = channels[1]  # G original = roughness
-            occlusion = channels[0]  # R original = AO
-            metallic = channels[2]
-            packed = Image.merge("RGB", (roughness, occlusion, metallic))
-            out = BytesIO()
-            packed.save(out, "JPEG", quality=92, optimize=True)
-        images[image_index] = out.getvalue()
-        repacked += 1
-    return repacked
+        image_views.add(view_index)
+        raw = bin_views[view_index]
+        with _decode_image(raw) as im:
+            w, h = im.size
+            if max(w, h) > max_size:
+                im = im.resize((max_size, max_size), Image.LANCZOS)
+                resized += 1
+            data, fmt = _encode_image(im)
+        images[image_index] = data
+        image["mimeType"] = f"image/{fmt}"
+    # Reconstruye el buffer: mantiene las vistas no-imagen y sustituye las de
+    # imagen. remap: índice antiguo -> nuevo índice para las vistas NO imagen.
+    new_bin = bytearray()
+    new_views = []
+    remap = {}
+    for view_index, view in enumerate(gltf.get("bufferViews", [])):
+        if view_index in image_views:
+            continue
+        offset = len(new_bin)
+        pad = (-offset) % 4
+        new_bin += b"\x00" * pad
+        offset = len(new_bin)
+        new_bin += bin_views[view_index]
+        new_view = dict(view)
+        new_view["byteOffset"] = offset
+        remap[view_index] = len(new_views)
+        new_views.append(new_view)
+    # Remapea TODAS las referencias a bufferView (accessors, primitivas, skins)
+    # ANTES de añadir las imágenes (sus índices nuevos ya son válidos y no se
+    # tocan después).
+    def remap_refs(node) -> None:
+        if isinstance(node, dict):
+            if "bufferView" in node and isinstance(node["bufferView"], int):
+                if node["bufferView"] in remap:
+                    node["bufferView"] = remap[node["bufferView"]]
+            for value in node.values():
+                remap_refs(value)
+        elif isinstance(node, list):
+            for value in node:
+                remap_refs(value)
+    remap_refs(gltf.get("meshes", []))
+    remap_refs(gltf.get("accessors", []))
+    remap_refs(gltf.get("animations", []))
+    remap_refs(gltf.get("skins", []))
+    ordered = new_views
+    # Añade las imágenes al final con sus nuevos bufferViews.
+    for image_index in sorted(images.keys()):
+        data = images[image_index]
+        offset = len(new_bin)
+        pad = (-offset) % 4
+        new_bin += b"\x00" * pad
+        offset = len(new_bin)
+        new_bin += data
+        ordered.append({
+            "buffer": 0,
+            "byteOffset": offset,
+            "byteLength": len(data),
+        })
+        image = gltf["images"][image_index]
+        image.pop("uri", None)
+        image["bufferView"] = len(ordered) - 1
+    gltf["bufferViews"] = ordered
+    pad = (-len(new_bin)) % 4
+    new_bin += b"\x00" * pad
+    gltf["buffers"] = [{"byteLength": len(new_bin)}]
+    json_bytes = json.dumps(gltf, separators=(",", ":")).encode()
+    json_pad = b" " * ((-len(json_bytes)) % 4)
+    header = struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(json_bytes) + len(json_pad)
+                         + 8 + len(new_bin))
+    json_chunk = struct.pack("<I4s", len(json_bytes) + len(json_pad), b"JSON") + json_bytes + json_pad
+    bin_chunk = struct.pack("<I4s", len(new_bin), b"BIN\x00") + bytes(new_bin)
+    path.write_bytes(header + json_chunk + bin_chunk)
+    return resized
 
 
 def _run_gltf_transform(args: list[str]) -> None:
@@ -274,7 +377,8 @@ def simplify_glb(path: Path, budget: int) -> int:
     return tris
 
 
-def _summary_from_glb(asset: dict, gltf: dict, path: Path, url: str) -> dict:
+def _summary_from_glb(asset: dict, gltf: dict, path: Path, url: str,
+                      license_text: str) -> dict:
     tris = count_triangles(gltf)
     if tris > asset["budget"]:
         raise SystemExit(f"{asset['slug']}: {tris} tris exceden el presupuesto "
@@ -290,7 +394,7 @@ def _summary_from_glb(asset: dict, gltf: dict, path: Path, url: str) -> dict:
         "kind": asset["kind"],
         "file": f"assets/vegetation/{asset['out']}",
         "url": url,
-        "license": POLY_HAVEN_LICENSE,
+        "license": license_text,
         "sha256": sha256(path.read_bytes()),
         "triangles": tris,
         "materials": names,
@@ -298,83 +402,117 @@ def _summary_from_glb(asset: dict, gltf: dict, path: Path, url: str) -> dict:
     }
 
 
-def download_poly_haven(asset: dict) -> dict:
+def download_quaternius(asset: dict) -> dict:
     slug = asset["slug"]
     out_path = VEG_DIR / asset["out"]
-    files_url = f"https://api.polyhaven.com/files/{slug}"
+    model_url = f"{QUAT_BASE}/{slug}.gltf"
     if out_path.is_file() and out_path.stat().st_size > 1024:
         gltf, _bin = parse_glb(out_path.read_bytes())
         print(f"  {slug}: reutilizando cache {out_path.name} "
               f"({count_triangles(gltf)} tris)", flush=True)
-        return _summary_from_glb(asset, gltf, out_path, files_url)
+        return _summary_from_glb(asset, gltf, out_path, model_url, QUAT_LICENSE)
 
-    print(f"  {slug}: resolviendo https://api.polyhaven.com/files/{slug}", flush=True)
-    files = json.loads(http_get(files_url))
-    if "gltf" not in files:
-        raise SystemExit(f"{slug}: la API de Poly Haven no ofrece gltf")
-    entry = files["gltf"]["1k"]["gltf"]
-    gltf_bytes = http_get(entry["url"])
+    print(f"  {slug}: descargando {model_url}", flush=True)
+    gltf_bytes = http_get(model_url)
+    if not gltf_bytes.lstrip().startswith(b"{"):
+        raise SystemExit(f"{slug}: la URL LFS no devolvio un gltf JSON "
+                         f"(primeros bytes: {gltf_bytes[:40]!r})")
     gltf = json.loads(gltf_bytes)
-    include = entry.get("include", {})
 
-    # Binario del buffer principal.
+    # Binario del buffer principal + imágenes externas (PNG junto al gltf).
     bin_data = b""
     for buffer in gltf.get("buffers", []):
         uri = buffer.get("uri")
         if uri:
-            base = entry["url"].rsplit("/", 1)[0]
-            bin_data += http_get(f"{base}/{uri}")
+            bin_data += http_get(f"{QUAT_BASE}/{uri}")
     images: dict[int, bytes] = {}
     for image_index, image in enumerate(gltf.get("images", [])):
         uri = image.get("uri")
         if not uri:
             continue
-        key = f"textures/{Path(uri).name}"
-        if key in include:
-            images[image_index] = http_get(include[key]["url"])
-        else:
-            base = entry["url"].rsplit("/", 1)[0]
-            images[image_index] = http_get(f"{base}/{uri}")
+        images[image_index] = http_get(f"{QUAT_BASE}/{uri}")
 
     print(f"  {slug}: gltf={len(gltf_bytes)//1024}KB bin={len(bin_data)//1024}KB "
           f"texturas={sum(len(v) for v in images.values())//1024}KB", flush=True)
     before = material_names(gltf)
     rename_materials(gltf, asset["kind"])
-    repacked = repack_orm_images(gltf, images)
-    print(f"  {slug}: materiales {before} -> {material_names(gltf)}; "
-          f"mapas ORM reempaquetados={repacked}", flush=True)
+    print(f"  {slug}: materiales {before} -> {material_names(gltf)}", flush=True)
 
     glb = pack_glb(gltf, bin_data, images)
     out_path.write_bytes(glb)
     tris = simplify_glb(out_path, asset["budget"])
+    resized = resize_glb_textures(out_path, TEXTURE_MAX_SIZE)
     gltf_final, _ = parse_glb(out_path.read_bytes())
     print(f"  {slug}: GLB final {out_path.stat().st_size // 1024}KB, {tris} tris, "
-          f"materiales {material_names(gltf_final)}", flush=True)
-    return _summary_from_glb(asset, gltf_final, out_path, files_url)
+          f"materiales {material_names(gltf_final)}, texturas reescaladas a "
+          f"{TEXTURE_MAX_SIZE}px={resized}", flush=True)
+    return _summary_from_glb(asset, gltf_final, out_path, model_url, QUAT_LICENSE)
+
+
+def prune_animations(gltf: dict, keep: set[str]) -> list[str]:
+    """Deja solo las animaciones de keep; devuelve las conservadas.
+
+    Los accessors huerfanos se limpian después con gltf-transform prune."""
+    animations = gltf.get("animations", [])
+    kept = []
+    removed = []
+    for animation in animations:
+        name = animation.get("name", "")
+        if name in keep:
+            kept.append(name)
+        else:
+            removed.append(name)
+    gltf["animations"] = [a for a in animations if a.get("name", "") in keep]
+    if removed:
+        print(f"  Knight: animaciones podadas ({len(removed)}): "
+              f"{removed[:6]}...", flush=True)
+    return kept
 
 
 def download_character() -> dict:
     out_path = CHAR_DIR / "character.glb"
     if not (out_path.is_file() and out_path.stat().st_size > 1024):
         CHAR_DIR.mkdir(parents=True, exist_ok=True)
-        data = http_get(CESIUM_URL)
+        data = http_get(KNIGHT_URL)
         out_path.write_bytes(data)
-        print(f"  CesiumMan: {len(data) // 1024}KB descargado", flush=True)
-    gltf, _ = parse_glb(out_path.read_bytes())
-    animations = len(gltf.get("animations", []))
-    if animations < 1:
-        raise SystemExit("CesiumMan.glb sin animaciones")
+        print(f"  Knight: {len(data) // 1024}KB descargado de {KNIGHT_URL}", flush=True)
+    gltf, char_bin = parse_glb(out_path.read_bytes())
+    animations = [a.get("name", "") for a in gltf.get("animations", [])]
+    missing = {"Idle", "Walking_A", "Running_A"} - set(animations)
+    if missing:
+        raise SystemExit(f"Knight.glb sin animaciones obligatorias {missing}: "
+                         f"tiene {animations[:10]}")
+    images_before = len(gltf.get("images", []))
+    if images_before < 1:
+        raise SystemExit("Knight.glb sin textura embebida (material blanco prohibido)")
+    kept = prune_animations(gltf, KEEP_ANIMS)
+    # Reescribe el GLB con la lista podada (sin tocar el binario).
+    json_bytes = json.dumps(gltf, separators=(",", ":")).encode()
+    json_pad = b" " * ((-len(json_bytes)) % 4)
+    length = 12 + 8 + len(json_bytes) + len(json_pad) + 8 + len(char_bin)
+    header = struct.pack("<4sII", b"glTF", 2, length)
+    json_chunk = struct.pack("<I4s", len(json_bytes) + len(json_pad), b"JSON") + json_bytes + json_pad
+    bin_chunk = struct.pack("<I4s", len(char_bin), b"BIN\x00") + char_bin
+    out_path.write_bytes(header + json_chunk + bin_chunk)
+    # Poda accessors huerfanos de las animaciones eliminadas.
+    _run_gltf_transform(["prune", str(out_path), str(out_path)])
+    resized = resize_glb_textures(out_path, TEXTURE_MAX_SIZE)
+    gltf_final, _bin2 = parse_glb(out_path.read_bytes())
+    final_anims = [a.get("name", "") for a in gltf_final.get("animations", [])]
+    print(f"  Knight: GLB final {out_path.stat().st_size // 1024}KB, "
+          f"animaciones={final_anims}, texturas->512px={resized}, "
+          f"tris={count_triangles(gltf_final)}", flush=True)
     return {
-        "id": "CesiumMan",
+        "id": "KayKit_Knight",
         "kind": "character",
         "file": "assets/character/character.glb",
-        "url": CESIUM_URL,
-        "license": CESIUM_LICENSE,
+        "url": KNIGHT_URL,
+        "license": KAYKIT_LICENSE,
         "sha256": sha256(out_path.read_bytes()),
-        "triangles": count_triangles(gltf),
-        "materials": material_names(gltf),
-        "height_m": round(model_height(gltf), 2),
-        "animations": animations,
+        "triangles": count_triangles(gltf_final),
+        "materials": material_names(gltf_final),
+        "height_m": round(model_height(gltf_final), 2),
+        "animations": final_anims,
     }
 
 
@@ -386,7 +524,7 @@ def write_outputs(summaries: list[dict]) -> None:
         "rocks": sum(1 for s in summaries if s["kind"] == "rock"),
         "triangles": {s["file"].split("/")[-1]: s["triangles"] for s in summaries},
         "heights": {s["file"].split("/")[-1]: s["height_m"] for s in summaries},
-        "budgets": {"tree": 6000, "shrub": 2000, "rock": 1500},
+        "budgets": {"tree": 3000, "shrub": 2000, "rock": 1500},
     }
     STATS_PATH.parent.mkdir(parents=True, exist_ok=True)
     STATS_PATH.write_text(json.dumps(stats, indent=1), encoding="utf-8")
@@ -397,7 +535,9 @@ def write_outputs(summaries: list[dict]) -> None:
         "",
         "GLB reales descargados en cada build de Actions (sin primitivas). "
         "Superficies renombradas a trunk*/foliage* para el viento por copa; "
-        "mapa ARM reempaquetado a la convención del PLAN (R=roughness, G=AO).",
+        "mapa ARM reempaquetado a la convención del PLAN (R=roughness, G=AO); "
+        "texturas embebidas reescaladas a 512 px (orden APK <= 50 MB y textura "
+        "512 en árboles).",
         "",
         "| ID | Tipo | URL exacta | Licencia | Triángulos | Materiales | SHA256 | Archivo |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
@@ -409,8 +549,11 @@ def write_outputs(summaries: list[dict]) -> None:
         )
     rows += [
         "",
-        "Presupuestos: árbol <= 6000 tris, arbusto <= 2000 tris, roca <= 1500 tris "
-        "(simplificados con gltf-transform simplify cuando la fuente los excede).",
+        "Presupuestos (orden 0.3.2): árbol <= 3000 tris con copa sólida, "
+        "arbusto <= 2000 tris, roca <= 1500 tris (simplificados con "
+        "gltf-transform simplify cuando la fuente los excede). Texturas GLB "
+        "a 512 px. Personaje: KayKit Knight CC0 con textura y animaciones "
+        "Idle/Walking_A/Running_A/Jump_Start/Jump_Land.",
         "",
     ]
     with MANIFEST_PATH.open("a", encoding="utf-8") as handle:
@@ -420,10 +563,10 @@ def write_outputs(summaries: list[dict]) -> None:
 def main() -> None:
     VEG_DIR.mkdir(parents=True, exist_ok=True)
     CHAR_DIR.mkdir(parents=True, exist_ok=True)
-    print("Descargando vegetación real (GLB) según la orden técnica:", flush=True)
+    print("Descargando vegetación real (GLB) según la orden técnica 0.3.2:", flush=True)
     summaries = []
     for asset in ASSETS:
-        summaries.append(download_poly_haven(asset))
+        summaries.append(download_quaternius(asset))
     summaries.append(download_character())
     write_outputs(summaries)
     trees = sum(1 for s in summaries if s["kind"] == "tree")
