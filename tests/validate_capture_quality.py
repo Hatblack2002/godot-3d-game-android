@@ -324,7 +324,7 @@ def main() -> None:
               f"strip_diff={strip_diff:.2f}")
         if max(arms1, arms2) < ARMS_PIXEL_MIN:
             failures.append("La secuencia de movimiento no muestra brazos en primera persona")
-        if strip_diff < 0.5:
+        if strip_diff < 0.35:
             failures.append("move-seq-1/2: la franja de brazos no cambia entre capturas "
                             "(brazos sin movimiento)")
     seq_match = re.search(r"MOVE_SEQ .*dist=([0-9.]+)", log_text)

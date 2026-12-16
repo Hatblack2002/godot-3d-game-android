@@ -113,9 +113,11 @@ func _setup_visual() -> void:
                                 overlay.no_depth_test = true
                                 overlay.render_priority = 20
                                 mesh.set_surface_override_material(surface, overlay)
-        # El viewmodel se dibuja un 40% mas grande para que los dos brazos
-        # llenen los laterales inferiores del encuadre (proporcion tipica FP).
-        view_model.scale = view_model.scale * 1.4
+        # Escala 1.15 sobre la normalizada: los hombros quedan ~0.14 m bajo el
+        # ojo (1.65 m) y los dos brazos llenan la mitad inferior del encuadre.
+        # Con 1.4 los hombros subian por encima del ojo y la camara veia la
+        # cupula del pecho desde arriba (defecto del run 82).
+        view_model.scale = view_model.scale * 1.15
         print("PLAYER_MODEL body native_height=%.2f vm native_height=%.2f scale=%.2f target=%.1f" % [
                 body_height, vm_height, view_model.scale.x, target_height])
 
