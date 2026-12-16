@@ -52,17 +52,30 @@ func _run() -> void:
 
 func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
                 shapes: Dictionary, proto: String, kind: String) -> bool:
-        # Prop mas cercano al origen de ese prototipo.
+        # Prop mas cercano al origen de ese prototipo, sobre terreno LLANO
+        # (pendiente < 15 grados): en paredes de 80 grados la roca queda en el
+        # aire/vertida y el jugador resbala por debajo del contorno, lo que no es
+        # el caso de uso de la prueba (atravesar un objeto caminando).
         var best: Dictionary = {}
         var best_d := INF
+        var fallback: Dictionary = {}
+        var fallback_d := INF
         for prop in registry:
                 if prop["proto"] != proto:
                         continue
                 var origin: Vector3 = prop["origin"]
                 var d := Vector2(origin.x, origin.z).length()
-                if d < best_d:
-                        best_d = d
-                        best = prop
+                var slope: float = world.call("slope_angle_deg", origin.x, origin.z)
+                if slope < 15.0:
+                        if d < best_d:
+                                best_d = d
+                                best = prop
+                elif d < fallback_d:
+                        fallback_d = d
+                        fallback = prop
+        if best.is_empty():
+                best = fallback
+                best_d = fallback_d
         if best.is_empty():
                 print("COLLISION_TEST proto=%s ok=false reason=no_instance" % proto)
                 return false
