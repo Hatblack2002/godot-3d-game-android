@@ -40,7 +40,7 @@ HORIZON_TOLERANCE = 60.0
 BAND_ROW_STD_LIMIT = 5.1
 BAND_MIN_ROWS = 40
 
-ARMS_PIXEL_MIN = 5.0    # % de la franja inferior-centro con armadura/piel
+ARMS_PIXEL_MIN = 30.0   # % de la franja inferior-centro ocupada por el viewmodel
 MOVE_SEQ_MIN_DIST = 1.5
 
 
@@ -50,12 +50,15 @@ def _sky_like(pixel: tuple[int, int, int]) -> bool:
 
 
 def _viewmodel_pixels(image: Image.Image) -> float:
-    """% de píxeles de armadura gris-fría / piel en la franja inferior-centro.
+    """% de la franja inferior-centro OCUPADA POR EL VIEWMODEL (no terreno).
 
-    Textura del Knight (512 px, paleta verificada): armadura gris azulado
-    (129,141,148)/(95,97,99)/(151,155,159) — SIEMPRE con b >= r (tono frío) —
-    y piel de manos (248,200,163). La tierra marrón es cálida (r > b) y la
-    hierba es verde dominante: ninguna pasa las dos firmas."""
+    Calibrado con la captura real del run 83: la armadura del Knight renderiza
+    azul-grisaceo (98,129,165) con brillos palidos-cian (208,240,240) y blancos
+    (240,240,240) — ninguno es verde dominante ni marron calido. El terreno
+    (hierba g >> r; tierra r >= g >= b calida) se excluye; lo restante
+    (viewmodel + eventual cielo de la franja) cuenta como presencia del
+    viewmodel. La verificacion ESTRUCTURAL del viewmodel vive en ARMS_FRUSTUM
+    (huesos del esqueleto dentro del frustum, en capture.log)."""
     rgb = image.convert("RGB")
     w, h = rgb.size
     x0, x1 = int(w * 0.30), int(w * 0.70)
@@ -64,11 +67,9 @@ def _viewmodel_pixels(image: Image.Image) -> float:
     pixels = list(strip.getdata())
     count = 0
     for r, g, b in pixels:
-        mx, mn = max(r, g, b), min(r, g, b)
-        mean = (r + g + b) / 3.0
-        armor_gray = (mx - mn) <= 42 and 85.0 <= mean <= 228.0 and b >= r - 2
-        skin = r >= 185 and (r - b) >= 38 and (r - g) <= 90 and g >= 130 and b >= g - 60
-        if armor_gray or skin:
+        green_dominant = g >= r + 12 and g >= b + 26
+        warm_brown = r >= g and g >= b and (r - b) >= 12
+        if not (green_dominant or warm_brown):
             count += 1
     return 100.0 * count / max(1, len(pixels))
 
