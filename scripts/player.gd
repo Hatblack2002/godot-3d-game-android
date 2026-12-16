@@ -11,7 +11,10 @@ extends CharacterBody3D
 @export var look_sensitivity := 0.008
 var input_dir := Vector2.ZERO
 var camera_yaw := 0.0
-var camera_pitch := 0.30
+# Pitch negativo: el SpringArm se inclina hacia ARRIBA detrás del personaje y
+# la cámara queda por encima mirando abajo (pitch positivo hundía el brazo en
+# el terreno y colapsaba la cámara contra el personaje, auditado en #67).
+var camera_pitch := -0.28
 @onready var cam_rig: Node3D = $CameraRig
 @onready var spring_arm: SpringArm3D = $CameraRig/SpringArm3D
 @onready var camera: Camera3D = $CameraRig/SpringArm3D/Camera3D
@@ -84,9 +87,11 @@ func _setup_animation() -> void:
                 return
         _walk_anim = names[0]
         # "idle si input_dir.length() < 0.1; walk/run si se mueve" — con un solo
-        # clip (CesiumMan solo trae walk), pausar la animación en reposo.
+        # clip (CesiumMan solo trae walk), pausar la animación en reposo; se
+        # adelanta a mitad de zancada para que el reposo no sea la T-pose.
         _idle_anim = names[1] if names.size() > 1 else ""
         _animation_player.play(_walk_anim)
+        _animation_player.advance(0.25)
         _animation_player.pause()
 
 
