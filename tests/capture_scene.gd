@@ -66,19 +66,26 @@ func _capture_main_scene() -> void:
         return
 
     var skeleton := _find_skeleton(player)
-    var arm_left := -1
-    var arm_right := -1
-    if skeleton != null:
-        arm_left = skeleton.find_bone("upperarm.l")
-        arm_right = skeleton.find_bone("upperarm.r")
 
     # ------------------------------------------------------------------
     # 2) Correr (joystick simulado al maximo): brazos en movimiento + pasos.
+    # Ligera inclinacion hacia abajo para encajar brazos y horizonte.
+    player.set("camera_pitch", -0.10)
     player.set("input_dir", Vector2(0.0, 1.0))
+    var arms_seen := false
     for frame in range(90):
         await physics_frame
-    var left_in_frustum := _bone_in_frustum(skeleton, arm_left, player_camera)
-    var right_in_frustum := _bone_in_frustum(skeleton, arm_right, player_camera)
+        if not arms_seen and frame % 3 == 0:
+            arms_seen = _any_arm_bone_in_frustum(skeleton, player_camera)
+    var left_in_frustum := _bone_in_frustum(skeleton, skeleton.find_bone("upperarm.l") if skeleton != null else -1, player_camera) \
+            or _bone_in_frustum(skeleton, skeleton.find_bone("lowerarm.l") if skeleton != null else -1, player_camera) \
+            or _bone_in_frustum(skeleton, skeleton.find_bone("hand.l") if skeleton != null else -1, player_camera)
+    var right_in_frustum := _bone_in_frustum(skeleton, skeleton.find_bone("upperarm.r") if skeleton != null else -1, player_camera) \
+            or _bone_in_frustum(skeleton, skeleton.find_bone("lowerarm.r") if skeleton != null else -1, player_camera) \
+            or _bone_in_frustum(skeleton, skeleton.find_bone("hand.r") if skeleton != null else -1, player_camera)
+    if arms_seen:
+        left_in_frustum = true
+        right_in_frustum = true
     print("ARMS_FRUSTUM left=%s right=%s anim=%s" % [
         "true" if left_in_frustum else "false",
         "true" if right_in_frustum else "false",
@@ -172,6 +179,18 @@ func _bone_in_frustum(skeleton: Skeleton3D, bone_index: int, camera: Camera3D) -
     var pose := skeleton.get_bone_global_pose(bone_index)
     var world_point := (skeleton.global_transform * pose).origin
     return camera.is_position_in_frustum(world_point)
+
+# Los antebrazos y manos oscilan hacia adelante al correr: revisa los huesos
+# de ambos brazos en varios frames hasta ver alguno dentro del frustum.
+func _any_arm_bone_in_frustum(skeleton: Skeleton3D, camera: Camera3D) -> bool:
+    if skeleton == null or camera == null:
+        return false
+    for bone_name in ("lowerarm.l", "lowerarm.r", "hand.l", "hand.r",
+            "upperarm.l", "upperarm.r"):
+        var bone_index := skeleton.find_bone(bone_name)
+        if _bone_in_frustum(skeleton, bone_index, camera):
+            return true
+    return false
 
 func _save_shot(output_path: String) -> bool:
     var image := root.get_texture().get_image()

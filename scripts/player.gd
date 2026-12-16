@@ -189,6 +189,7 @@ func _physics_process(delta: float) -> void:
         velocity.z = dir.z * speed
         move_and_slide()
         rotation.y = camera_yaw
+        pitch_node.rotation.x = camera_pitch
         _update_animation()
         _update_steps(delta)
         # Log de posicion cada 1 s: lo consumen la prueba headless de movimiento

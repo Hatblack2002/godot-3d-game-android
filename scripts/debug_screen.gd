@@ -55,7 +55,7 @@ func _update_diagnostics() -> void:
         if diagnostics_label == null:
                 return
         # Memoria REAL (orden tecnica COMPLETA, punto 5): OS.get_static_memory_usage()
-        # corrige el MEM: 0.0 MB (Performance.MEMORY_STATIC reporta 0 en el
-        # build exportado de Android).
+        # corrige el MEM: 0.0 MB (el monitor de memoria estatica del motor
+        # reporta 0 en el build exportado de Android).
         var memory_mb := float(OS.get_static_memory_usage()) / 1048576.0
         diagnostics_label.text = "FPS: %d   MEDIA 5s: %.0f   MEM: %.1f MB\nBUILD: %s   TERRENO: 400 x 400 m" % [Engine.get_frames_per_second(), _moving_average_fps(), memory_mb, BUILD_VERSION]

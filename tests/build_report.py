@@ -21,7 +21,7 @@ from validate_assets import shader_texture_analysis  # noqa: E402
 from validate_capture_quality import (  # noqa: E402
     _fullres_local_variance,
     _flat_gray_band,
-    _horizon_metrics,
+    _horizon_color,
     _material_classes,
     _wind_pair_check,
 )
@@ -263,7 +263,7 @@ def main() -> None:
         )
         band = _flat_gray_band(Image.open(aerial_png))
         band_state = "VERDE" if band <= 40 else "ROJO"
-        horizon = _horizon_metrics(Image.open(aerial_png))
+        horizon = _horizon_color(Image.open(aerial_png))
         horizon_state = "PENDIENTE"
         if horizon["horizon_color"] is not None:
             hc = horizon["horizon_color"]
