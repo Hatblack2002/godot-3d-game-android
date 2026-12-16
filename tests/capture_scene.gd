@@ -75,9 +75,15 @@ func _capture_main_scene() -> void:
             skeleton = vm_skeleton
 
     # ------------------------------------------------------------------
-    # 2) Correr (joystick simulado al maximo): brazos en movimiento + pasos.
+    # 2) Fase de CAMINAR (input parcial -> anim Walking_A): produce los
+    #    AUDIO_STEP=walk que exige el orden (caminar -> walk_step).
     # Ligera inclinacion hacia abajo para encajar brazos y horizonte.
     player.set("camera_pitch", -0.10)
+    player.set("input_dir", Vector2(0.4, 0.6))  # longitud 0.72 -> caminar
+    for frame in range(120):
+        await physics_frame
+    # Fase de CORRER (joystick simulado al maximo): brazos en movimiento +
+    # AUDIO_STEP=run; se verifica el viewmodel en el frustum.
     player.set("input_dir", Vector2(0.0, 1.0))
     var arms_seen := false
     for frame in range(90):
