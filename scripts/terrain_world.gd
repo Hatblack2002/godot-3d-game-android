@@ -118,7 +118,7 @@ func _raw_height(x: float, z: float) -> float:
         land_h = lerp(land_h, 1.5, beach_t * 0.75)
         land_h *= land_mask
         # Fondo oceánico con pendiente suave hacia -15 m.
-        var ocean_h := lerp(-1.2, -15.0, smoothstep(0.68, 1.05, r)) + noise_detail.get_noise_2d(x + 500.0, z - 500.0) * 1.2
+        var ocean_h: float = lerp(-1.2, -15.0, smoothstep(0.68, 1.05, r)) + noise_detail.get_noise_2d(x + 500.0, z - 500.0) * 1.2
         return lerp(land_h, ocean_h, ocean_mask)
 
 

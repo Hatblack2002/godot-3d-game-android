@@ -177,7 +177,7 @@ func _surface_name_of(mesh: Mesh, surface: int) -> String:
         var material := mesh.surface_get_material(surface)
         if material != null and material.resource_name != "":
                 return material.resource_name.to_lower()
-        var meta := mesh.get("surface_%d/name" % surface)
+        var meta: Variant = mesh.get("surface_%d/name" % surface)
         return String(meta).to_lower() if meta != null else ""
 
 
