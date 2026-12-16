@@ -34,7 +34,8 @@ def main() -> None:
     result = subprocess.run(command, capture_output=True, text=True, timeout=420,
                             cwd=str(ROOT))
     output = (result.stdout or "") + (result.stderr or "")
-    print(output[-6000:])
+    # Salida COMPLETA: el workflow hace grep de los 5 COLLISION_TEST en este log.
+    print(output)
     errors = []
     tests = re.findall(r"COLLISION_TEST proto=(\S+) kind=(\S+) min_dist=([0-9.]+) "
                        r"penetrations=(\d+) required_max=[0-9.]+ crossed=(\w+) blocked=(\w+)", output)
