@@ -1,0 +1,29 @@
+{
+ "TREE_MODELS": "real",
+ "trees": 2,
+ "shrubs": 2,
+ "rocks": 3,
+ "triangles": {
+  "tree_a.glb": 2848,
+  "tree_b.glb": 1646,
+  "shrub_a.glb": 900,
+  "shrub_b.glb": 1368,
+  "rock_a.glb": 342,
+  "rock_b.glb": 244,
+  "rock_c.glb": 522
+ },
+ "heights": {
+  "tree_a.glb": 7.01,
+  "tree_b.glb": 8.72,
+  "shrub_a.glb": 1.58,
+  "shrub_b.glb": 1.58,
+  "rock_a.glb": 2.26,
+  "rock_b.glb": 1.9,
+  "rock_c.glb": 2.32
+ },
+ "budgets": {
+  "tree": 3000,
+  "shrub": 2000,
+  "rock": 1500
+ }
+}

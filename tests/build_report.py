@@ -187,12 +187,13 @@ def main() -> None:
             probe_detail = ", ".join(f"{k}={v}" for k, v in fields.items())
             probe_state = "VERDE" if fields.get("ok") == "true" else "ROJO"
     lines += [
-        "## Personaje y controles táctiles (orden tecnica punto 3 / 0.3.2 prioridad 1)",
+        "## Personaje, cámara primera persona y controles táctiles (orden técnica COMPLETA 2/3/5)",
         f"- Sonda headless de Main.tscn: {probe_state}",
         f"- {probe_detail}",
-        "- KayKit 'Knight'.glb (CC0, textura embebida, Idle/Walking_A/Running_A/Jump) "
-        "+ player.gd + TouchControls (joystick, arrastre de",
-        "  camara, botón SALTAR) + HUD con FPS real y media móvil de 5 s.",
+        "- KayKit 'Knight'.glb (CC0, textura embebida, Idle/Walking_A/Running_A/Jump) como "
+        "viewmodel de brazos en PRIMERA PERSONA (cabeza/casco/arma ocultos) + player.gd "
+        "+ TouchControls (joystick, arrastre de cámara, botón SALTAR) + HUD con FPS real, "
+        "media móvil de 5 s y memoria real (OS.get_static_memory_usage).",
         "",
     ]
 
@@ -218,24 +219,37 @@ def main() -> None:
         lines.append(f"- Logs PLAYER_POS (cada 1 s): {pos_logs}")
         lines.append("")
 
-    # Capturas
-    main_png = ROOT / "artifacts/main-scene.png"
+    # Capturas (orden tecnica COMPLETA: principal = PRIMERA PERSONA)
+    principal_png = ROOT / "artifacts/principal.png"
+    aerial_png = ROOT / "artifacts/diagnostic-aerial.png"
     closeup_png = ROOT / "artifacts/closeup-main-scene.png"
     vegetation_png = ROOT / "artifacts/vegetation-main-scene.png"
-    player_png = ROOT / "artifacts/player-view.png"
+    fp_state = ("VERDE" if ("is_player_camera=true" in text
+                            and "AUDIO_STEP=run" in text
+                            and "AUDIO_STEP=walk" in text
+                            and "ARMS_FRUSTUM" in text) else "ROJO")
     lines += ["## Capturas (xvfb/llvmpipe; los FPS aqui NO representan el telefono)"]
-    if main_png.is_file():
-        m = image_metrics(main_png)
+    if principal_png.is_file():
+        m = image_metrics(principal_png)
         capture_state = "VERDE" if (m["sky"] <= 0.60 and m["ground_bottom"] >= 0.55) else "ROJO"
         lines.append(
-            f"- Principal {m['size'][0]}x{m['size'][1]}: cielo {m['sky']:.1%}, terreno en tercio "
-            f"inferior {m['ground_bottom']:.1%}, brillo {m['brightness']:.0f} ({capture_state})"
+            f"- principal.png PRIMERA PERSONA {m['size'][0]}x{m['size'][1]}: cielo {m['sky']:.1%}, "
+            f"terreno en tercio inferior {m['ground_bottom']:.1%}, brillo {m['brightness']:.0f} ({capture_state})"
         )
-        q = _fullres_local_variance(Image.open(main_png))
-        cls = _material_classes(Image.open(main_png))
+        lines.append(f"- Puertas de primera persona (FP_CAPTURE + ARMS_FRUSTUM + AUDIO_STEP walk/run): {fp_state}")
+        arms_match = re.search(r"ARMS_FRUSTUM left=(\w+) right=(\w+)", text)
+        if arms_match:
+            lines.append(f"- Brazos en frustum: left={arms_match.group(1)}, right={arms_match.group(2)}")
+        audio_steps = len(re.findall(r"AUDIO_STEP=(\w+)", text))
+        lines.append(f"- Pasos reproducidos durante la captura (AUDIO_STEP): {audio_steps}")
+    else:
+        lines.append("- principal.png: PENDIENTE (no encontrada)")
+    if aerial_png.is_file():
+        q = _fullres_local_variance(Image.open(aerial_png))
+        cls = _material_classes(Image.open(aerial_png))
         granulation_state = "VERDE" if q <= 4.0 else "ROJO"
         lines.append(
-            f"- Granulado: varianza local a resolucion completa {q:.2f} (limite 4.0) ({granulation_state})"
+            f"- diagnostic-aerial.png — Granulado: varianza local a resolucion completa {q:.2f} (limite 4.0) ({granulation_state})"
         )
         materials_ok = sum(1 for k, lim in (("verde", 8.0), ("tierra", 5.0), ("gris", 5.0)) if cls[k] >= lim)
         materials_state = "VERDE" if materials_ok == 3 else "ROJO"
@@ -247,9 +261,9 @@ def main() -> None:
         lines.append(
             f"- Amarillo neon: {cls['neon']:.1f}% (maximo 2.0%) ({neon_state})"
         )
-        band = _flat_gray_band(Image.open(main_png))
+        band = _flat_gray_band(Image.open(aerial_png))
         band_state = "VERDE" if band <= 40 else "ROJO"
-        horizon = _horizon_metrics(Image.open(main_png))
+        horizon = _horizon_metrics(Image.open(aerial_png))
         horizon_state = "PENDIENTE"
         if horizon["horizon_color"] is not None:
             hc = horizon["horizon_color"]
@@ -267,9 +281,8 @@ def main() -> None:
         for png, label in (
             (closeup_png, "Primer plano de materiales"),
             (vegetation_png, "Primer plano de vegetacion GLB"),
-            (player_png, "Vista tercera persona del personaje"),
-            (ROOT / "artifacts/move-seq-1.png", "Secuencia de movimiento (posicion 1)"),
-            (ROOT / "artifacts/move-seq-2.png", "Secuencia de movimiento (posicion 2)"),
+            (ROOT / "artifacts/move-seq-1.png", "Secuencia de movimiento (posicion 1, primera persona)"),
+            (ROOT / "artifacts/move-seq-2.png", "Secuencia de movimiento (posicion 2, primera persona)"),
         ):
             if png.is_file():
                 c = image_metrics(png)
@@ -280,7 +293,7 @@ def main() -> None:
             else:
                 lines.append(f"- {label}: PENDIENTE (no encontrada)")
     else:
-        lines.append("- Principal: PENDIENTE (no encontrada)")
+        lines.append("- diagnostic-aerial.png: PENDIENTE (no encontrada)")
     lines.append("")
 
     # APK (orden 0.3.2: <= 50 MB)
@@ -299,39 +312,52 @@ def main() -> None:
         lines.append("- PENDIENTE: sin APK en este run (alguna validacion fallo o el paso no se ejecuto)")
     lines.append("")
 
-    # Orden técnica: condiciones de cierre de Fase 2 (punto 7) con celdas
+    # Orden técnica COMPLETA: condiciones de cierre de Fase 2 (punto 7) con celdas
+    character_path = ROOT / "assets/character/character.glb"
+    character_state = "PENDIENTE"
+    if character_path.is_file():
+        character_state = "VERDE"
+    audio_state = "VERDE" if ("AUDIO_STEP=walk" in text and "AUDIO_STEP=run" in text) else "PENDIENTE"
+    workflow_text = ""
+    workflow_path = ROOT / ".github/workflows/android-apk.yml"
+    if workflow_path.is_file():
+        workflow_text = workflow_path.read_text()
+    committed_state = ("VERDE" if manifest_hashes >= 12 and "actions/cache" not in workflow_text
+                       and "rm -rf assets/vegetation" in workflow_text else "PENDIENTE")
+    project_text = (ROOT / "project.godot").read_text()
+    identity_state = ("VERDE" if "boot_splash/show_image=false" in project_text
+                      and (ROOT / "assets/ui/icon.png").is_file()
+                      and (ROOT / "assets/ui/splash.png").is_file()
+                      and not (ROOT / "icon.svg").is_file() else "PENDIENTE")
     lines += [
-        "## Cierre de Fase 2 — orden técnica del propietario (celdas VERDE/ROJO/PENDIENTE)",
+        "## Cierre de Fase 2 — orden técnica COMPLETA (celdas VERDE/ROJO/PENDIENTE)",
         "| # | Condición | Estado | Evidencia |",
         "| --- | --- | --- | --- |",
-        f"| 1 | Captura 16:9 con terreno continuo, horizonte fundido y sin banda gris | "
-        f"{'VERDE' if (main_png.is_file() and band <= 40 and horizon_state == 'VERDE') else 'ROJO' if main_png.is_file() else 'PENDIENTE'} | "
+        f"| 1 | La captura principal es PRIMERA PERSONA con los brazos visibles al correr | "
+        f"{fp_state if principal_png.is_file() else 'PENDIENTE'} | "
+        f"FP_CAPTURE is_player_camera, ARMS_FRUSTUM, píxeles de armadura en principal.png |",
+        f"| 2 | Personaje real descargado con textura real y animaciones incluidas (no programadas) | "
+        f"{character_state} | character.glb (KayKit Knight CC0): 6952 tris, Idle/Walking_A/Running_A/Jump |",
+        f"| 3 | Se escuchan pasos al caminar y correr | "
+        f"{audio_state} | AUDIO_STEP=walk/run en capture.log; walk_step.ogg + run_step.ogg CC0 |",
+        f"| 4 | Assets reales commiteados en assets/ y build sin cache (SHA verificado) | "
+        f"{committed_state} | manifiesto con {manifest_hashes} SHA256; workflow rm -rf + re-descarga sin actions/cache |",
+        f"| 5 | Sin logo de Godot: icono y splash propios | "
+        f"{identity_state} | boot_splash/show_image=false; assets/ui/icon.png 512 + splash.png 1920x1080 |",
+        f"| 6 | APK release firmado <= 50 MB | "
+        f"{apk_state} | {apk_detail} |",
+        f"| 7 | Terreno: 3 clases >= 5%, neón <= 2%, sin banda gris, horizonte fundido | "
+        f"{materials_state if aerial_png.is_file() else 'PENDIENTE'} | "
         f"banda={band} filas, {horizon_detail} |",
-        f"| 2 | Tres materiales con saturación controlada, neón <= 2%, cada clase >= 5% | "
-        f"{materials_state if main_png.is_file() else 'PENDIENTE'} | "
-        f"verde {cls.get('verde', 0):.1f}%, tierra {cls.get('tierra', 0):.1f}%, gris {cls.get('gris', 0):.1f}%, neon {cls.get('neon', 0):.1f}% |",
-        f"| 3 | Árboles, arbustos y rocas GLB reales con SHA y licencia | "
-        f"{'VERDE' if stats.get('TREE_MODELS') == 'real' and stats.get('trees', 0) >= 2 else 'PENDIENTE'} | "
-        f"trees={stats.get('trees')}, shrubs={stats.get('shrubs')}, rocks={stats.get('rocks')}, manifiesto {manifest_hashes} SHA |",
-        f"| 4 | Viento activo en copas + par de capturas con TIME distinto | "
+        f"| 8 | Viento activo en copas + par de capturas con TIME distinto | "
         f"{'VERDE' if wind_state == 'VERDE' and wind.get('state') == 'VERDE' else 'PENDIENTE' if wind_state == 'PENDIENTE' else 'ROJO'} | "
         f"log: {'WIND_SHADER_ACTIVE=true surface=' + wind_match.group(1) if wind_match else 'sin log'}; "
         f"capturas: {wind['detail']} |",
-        f"| 5 | Personaje humanoide animado (textura + idle/walk/run), CharacterBody3D, "
-        f"cámara 3.ª persona y controles táctiles | "
-        f"{probe_state} | {probe_detail[:90]} |",
-        f"| 6 | Shader <= 12 lecturas/píxel, assets 1K/ORM, culling y niebla | "
-        f"{shader_state} | peor caso {analysis['worst_case']}, niebla FOG_MODE_DEPTH exacta |",
-        f"| 7 | Movimiento headless verificado (input simulado cambia la posición) + "
-        f"secuencia de 2 capturas | "
+        f"| 9 | Movimiento headless (input simulado, > 2 m, on_floor) + secuencia de 2 capturas | "
         f"{move_state if move_state else 'PENDIENTE'} | "
         f"{move_detail if move_detail else 'sin movement-test.log'} |",
-        f"| 8 | APK release firmado <= 50 MB (orden 0.3.2) | "
-        f"{apk_state} | {apk_detail} |",
-        f"| 9 | Capturas y APK publicados como artifact de Actions con enlace directo | VERDE | "
-        f"screenshots-build-N, apk-build-N (paso 'Write summary links') |",
-        f"| 10 | Instalado en el teléfono por el propietario: personaje visible, movimiento "
-        f"táctil funcional, APK <= 50 MB y FPS reales >= 30 (HUD) | PENDIENTE | "
+        f"| 10 | Instalado en el teléfono: brazos visibles al correr, pasos audibles, "
+        f"APK <= 50 MB y FPS reales >= 30 (HUD) | PENDIENTE | "
         f"requiere el teléfono; los FPS de xvfb NO cuentan |",
         "",
     ]

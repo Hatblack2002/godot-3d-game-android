@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Prueba headless de escena (orden técnica, punto 3, aceptación).
+"""Prueba headless de escena (orden técnica COMPLETA, punto 2/4/5).
 
-Ejecuta Godot --headless con tests/scene_probe.gd: instancia Main.tscn y exige
-Player (CharacterBody3D), 2 cámaras (mundo + tercera persona del jugador),
-joystick táctil, botón de salto, TouchControls, AnimationPlayer con al menos
-una animación y la colisión HeightMapShape3D del terreno.
+Ejecuta Godot --headless con tests/scene_probe.gd: instancia Main.tscn y exige:
+- Player (CharacterBody3D) con su cámara PRIMERA PERSONA como única current
+  (altura de ojos 1.65 m, fov 75, near 0.05, far 500; sin cámara aérea current).
+- ArmsViewmodel (nodo de brazos/viewmodel en primera persona) con mallas del GLB.
+- AudioStreamPlayer de pasos (Walk/Run) con streams asignados.
+- AnimationPlayer del personaje con clips idle/walk/run (incluidos en el GLB).
+- HUD (DebugScreen) con memoria REAL (OS.get_static_memory_usage, no MEM: 0.0).
+- Joystick táctil, botón de salto y colisión HeightMapShape3D del terreno.
 
 Variables de entorno: GODOT_BIN (ruta al binario de Godot), GODOT_PROJECT
 (directorio del proyecto; por defecto el repo).
@@ -37,26 +41,38 @@ def main() -> None:
         errors.append("La sonda no imprimio SCENE_PROBE (Godot fallo al arrancar o al instanciar)")
     else:
         fields = dict(pair.split("=", 1) for pair in match.group(1).split())
-        expected_true = ("player", "joystick", "jump", "touch_controls",
-                         "animplayer", "heightmap", "character_mesh",
-                         "idle", "walk", "run", "ok")
+        expected_true = ("player", "fp_camera", "aerial_not_current", "arms_viewmodel",
+                         "arms_mesh", "walk_audio", "run_audio", "hud", "mem_real",
+                         "joystick", "jump", "touch_controls", "animplayer",
+                         "heightmap", "character_mesh", "idle", "walk", "run", "ok")
         for key in expected_true:
             if fields.get(key) != "true":
                 errors.append(f"SCENE_PROBE {key}={fields.get(key)} (se esperaba true)")
         cameras = int(fields.get("cameras", "0"))
         if cameras < 2:
-            errors.append(f"SCENE_PROBE cameras={cameras} < 2 (mundo + jugador)")
+            errors.append(f"SCENE_PROBE cameras={cameras} < 2 (jugador + aerea diagnostica)")
         anims = int(fields.get("anims", "0"))
-        if anims < 1:
-            errors.append(f"SCENE_PROBE anims={anims} < 1: el GLB del personaje no trae animaciones")
-        if fields.get("character_mesh") != "true":
-            errors.append("SCENE_PROBE character_mesh=false: el GLB del personaje no se instancio")
+        if anims < 3:
+            errors.append(f"SCENE_PROBE anims={anims} < 3: el GLB debe traer idle/walk/run")
+        if fields.get("fp_camera") != "true":
+            errors.append("La camara activa al iniciar no es la primera persona del "
+                          "Player (orden tecnica COMPLETA, punto 2)")
+        if fields.get("aerial_not_current") != "true":
+            errors.append("La camara aerea diagnostica sigue siendo current=true")
+        if fields.get("arms_viewmodel") != "true":
+            errors.append("No existe el nodo de brazos/viewmodel (ArmsViewmodel)")
+        if fields.get("walk_audio") != "true" or fields.get("run_audio") != "true":
+            errors.append("Faltan los AudioStreamPlayer de pasos con stream asignado")
+        if fields.get("mem_real") != "true":
+            errors.append("El HUD no usa memoria real (OS.get_static_memory_usage); "
+                          "MEM: 0.0 MB prohibido")
     if errors:
         print("\n".join(errors), file=sys.stderr)
         sys.exit(1)
-    print("PASS: Main.tscn instancia Player CharacterBody3D con GLB animado,")
-    print("      camara tercera persona, joystick tactil, boton de salto y")
-    print("      colision HeightMapShape3D del terreno.")
+    print("PASS: Main.tscn instancia Player CharacterBody3D con camara PRIMERA")
+    print("      PERSONA como unica current, ArmsViewmodel con mallas del GLB,")
+    print("      AudioStreamPlayer de pasos, HUD con memoria real, joystick y")
+    print("      boton de salto, y colision HeightMapShape3D del terreno.")
 
 
 if __name__ == "__main__":

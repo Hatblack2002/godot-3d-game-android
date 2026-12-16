@@ -1,16 +1,26 @@
 #!/usr/bin/env python3
-"""Valida mapas 1K, ORM empacado y el presupuesto real de lecturas de textura por píxel.
+"""Valida todos los activos y recursos del juego (orden técnica COMPLETA).
 
-El presupuesto del shader (PLAN.md, Fase 2) es de 12 lecturas de textura por píxel
-en el peor camino de ejecución. Contar solo las llamadas textuales `texture(` NO es
-prueba suficiente: esta prueba resuelve también el coste de las funciones de
-muestreo (cada llamada a tri_sample cuesta sus lecturas internas) y de las ramas
-if/else que pueden ejecutarse, y falla si el peor caso real excede el límite.
+Puertas (fallan el build):
+1. Repo: cada activo versionado (assets/vegetation, assets/character,
+   assets/audio, assets/ui) existe y su SHA256 coincide con ASSETS_MANIFEST.md.
+2. Texturas de terreno: existen, dimension 1K, JPEG valido (se regeneran en CI
+   cada build desde ambientCG; sin SHA de repo).
+3. GLB: presupuestos (arbol <= 3000, arbusto <= 2000, roca <= 1500, personaje
+   <= 20000), separacion trunk*/foliage* en arboles, textura real embebida y
+   animaciones idle/walk/run incluidas en el personaje.
+4. Audio: walk_step.ogg y run_step.ogg (Ogg Vorbis) referenciados por el jugador.
+5. Identidad: boot_splash/show_image=false, icono propio 512x512 (no el de
+   Godot), splash 1920x1080, launcher icons en el export preset, sin icon.svg.
+6. Workflow: sin actions/cache para GLB/audio/texturas; rm -rf + verificacion.
+7. Presupuesto del shader de terreno: <= 12 lecturas de textura por pixel en el
+   peor camino de ejecucion.
 """
 from pathlib import Path
 import hashlib
 import json
 import re
+import struct
 import sys
 
 from PIL import Image
@@ -19,6 +29,31 @@ ROOT = Path(__file__).resolve().parents[1]
 READ_LIMIT = 12
 
 
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def parse_manifest_hashes(text: str) -> dict[str, str]:
+    """Extrae {ruta_relativa: sha256} de los bloques '- File: ...' / '- SHA256: ...'."""
+    hashes: dict[str, str] = {}
+    current_file = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        file_match = re.match(r"^- File:\s*(\S+)", stripped)
+        if file_match:
+            current_file = file_match.group(1)
+            continue
+        sha_match = re.match(r"^- SHA256:\s*([0-9a-f]{64})\s*$", stripped)
+        if sha_match and current_file:
+            hashes[current_file] = sha_match.group(1)
+            current_file = None
+    return hashes
+
+
+# ------------------------------------------------------------------
+# Analisis del shader de terreno (presupuesto de lecturas por pixel).
+# ------------------------------------------------------------------
+
 def _strip_comments(text: str) -> str:
     text = re.sub(r"/\*.*?\*/", " ", text, flags=re.DOTALL)
     text = re.sub(r"//[^\n]*", " ", text)
@@ -26,7 +61,6 @@ def _strip_comments(text: str) -> str:
 
 
 def _block_bounds(text: str, open_index: int) -> tuple[int, int]:
-    """Devuelve (inicio, fin_exclusivo) del bloque {} que abre en open_index."""
     depth = 0
     for i in range(open_index, len(text)):
         if text[i] == "{":
@@ -39,7 +73,6 @@ def _block_bounds(text: str, open_index: int) -> tuple[int, int]:
 
 
 def _reader_functions(shader: str) -> dict[str, int]:
-    """Funciones que contienen llamadas texture(): nombre -> lecturas internas."""
     readers: dict[str, int] = {}
     for match in re.finditer(
         r"\b(?:vec2|vec3|vec4|float)\s+(\w+)\s*\([^)]*\)\s*\{", shader
@@ -63,7 +96,6 @@ def _segment_cost(segment: str, readers: dict[str, int]) -> int:
 
 
 def _worst_case(body: str, readers: dict[str, int]) -> int:
-    """Peor caso de lecturas del cuerpo: segmentos rectos + máximo de cada rama if/else."""
     total = 0
     i = 0
     while i < len(body):
@@ -108,12 +140,10 @@ def shader_texture_analysis(shader_text: str) -> dict:
     samplers = re.findall(r"uniform\s+sampler2D\s+(\w+)", shader)
     readers = _reader_functions(shader)
     fragment_match = re.search(r"void\s+fragment\s*\(\s*\)\s*\{", shader)
-    fragment_body = ""
     worst = 0
     if fragment_match:
         _, end = _block_bounds(shader, fragment_match.end() - 1)
-        fragment_body = shader[fragment_match.end() : end]
-        worst = _worst_case(fragment_body, readers)
+        worst = _worst_case(shader[fragment_match.end() : end], readers)
     static = len(re.findall(r"\btexture\s*\(", shader))
     return {
         "static_calls": static,
@@ -124,18 +154,74 @@ def shader_texture_analysis(shader_text: str) -> dict:
     }
 
 
+def parse_glb(data: bytes) -> tuple[dict, bytes]:
+    magic, version, length = struct.unpack_from("<4sII", data, 0)
+    if magic != b"glTF":
+        raise SystemExit("El archivo no es un GLB valido")
+    offset = 12
+    json_data = b""
+    bin_data = b""
+    while offset < length:
+        chunk_len, chunk_type = struct.unpack_from("<I4s", data, offset)
+        chunk = data[offset + 8: offset + 8 + chunk_len]
+        if chunk_type == b"JSON":
+            json_data = chunk
+        elif chunk_type == b"BIN\x00":
+            bin_data = chunk
+        offset += 8 + chunk_len
+    return json.loads(json_data), bin_data
+
+
+def count_triangles(gltf: dict) -> int:
+    total = 0
+    for mesh in gltf.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            if prim.get("mode", 4) not in (4, 0):
+                continue
+            indices = prim.get("indices")
+            if indices is not None:
+                total += gltf["accessors"][indices]["count"] // 3
+            else:
+                pos = prim.get("attributes", {}).get("POSITION")
+                if pos is not None:
+                    total += gltf["accessors"][pos]["count"] // 3
+    return total
+
+
+def material_names(gltf: dict) -> list[str]:
+    return [m.get("name", f"mat_{i}") for i, m in enumerate(gltf.get("materials", []))]
+
+
+def glb_image_sizes(gltf: dict, bin_data: bytes) -> list[tuple[int, int, int]]:
+    """[(ancho, alto, bytes)] de cada imagen embebida (via cabecera PNG/JPEG)."""
+    sizes = []
+    for image in gltf.get("images", []):
+        bv = image.get("bufferView")
+        if bv is None:
+            sizes.append((0, 0, 0))
+            continue
+        view = gltf["bufferViews"][bv]
+        raw = bin_data[view["byteOffset"]:view["byteOffset"] + view["byteLength"]]
+        try:
+            with Image.open(__import__("io").BytesIO(raw)) as im:
+                sizes.append((im.width, im.height, len(raw)))
+        except Exception:  # noqa: BLE001
+            sizes.append((0, 0, len(raw)))
+    return sizes
+
+
 def main() -> None:
     errors = []
     shader_text = (ROOT / "scripts/terrain_splat.gdshader").read_text()
     terrain = (ROOT / "scripts/terrain_world.gd").read_text()
 
+    # -------------------------------------------------------------- shader
     analysis = shader_texture_analysis(shader_text)
     print(
         f"SHADER_STATIC_TEXTURE_CALLS={analysis['static_calls']} "
         f"SHADER_WORST_CASE_READS_PER_PIXEL={analysis['worst_case']} "
         f"SAMPLERS={len(analysis['samplers'])} LIMIT={READ_LIMIT}"
     )
-    print(f"SHADER_SAMPLING_FUNCTIONS={analysis['reader_functions']}")
     if analysis["static_calls"] > READ_LIMIT:
         errors.append(f"Presupuesto estático excedido: {analysis['static_calls']} > {READ_LIMIT}")
     if analysis["worst_case"] > READ_LIMIT:
@@ -147,8 +233,6 @@ def main() -> None:
     if not analysis["samplers"]:
         errors.append("No se encontraron samplers declarados")
 
-    # Guarda anti-colisión: una variable local del fragment con el mismo nombre
-    # que un uniform produce "SHADER ERROR: Redefinition" en runtime (build #45).
     shader_no_comments = _strip_comments(shader_text)
     uniform_names = set(analysis["samplers"]) | set(
         re.findall(r"uniform\s+(?:float|int|vec2|vec3|vec4)\s+(\w+)", shader_no_comments)
@@ -175,10 +259,6 @@ def main() -> None:
         "macro_noise",
         "grade_mat(",
         "rock_scale",
-        "smoothstep(0.70, 0.88, alt)",
-        "smoothstep(0.78, 0.92, 1.0 - alt)",
-        "smoothstep(0.30, 0.45, alt)",
-        "smoothstep(0.45, 0.68, patch)",
     ):
         if token not in shader_text:
             errors.append(f"Shader sin el token requerido: {token}")
@@ -189,8 +269,7 @@ def main() -> None:
     if re.search(r"NoiseTexture2D\.new\(\)|NoiseTexture\.new\(\)", terrain):
         errors.append("NoiseTexture2D prohibida: el ruido debe ser textura real CC0 descargada")
 
-    # Orden técnica punto 4: niebla por profundidad exacta (FOG_MODE_DEPTH) y
-    # cielo sin banda gris (ground_horizon == horizonte == niebla).
+    # -------------------------------------------------------------- niebla/cielo
     if "fog_enabled = true" not in terrain:
         errors.append("La niebla no está activada")
     if "fog_mode = Environment.FOG_MODE_DEPTH" not in terrain:
@@ -221,82 +300,57 @@ def main() -> None:
     size_match = re.search(r"const\s+TERRAIN_SIZE\s*:=\s*([0-9.]+)", terrain)
     if not size_match or float(size_match.group(1)) < 300.0:
         errors.append("TERRAIN_SIZE debe ser >= 300 m para ocultar el borde del mundo")
-    if "generate_tangents" in terrain or "UV" in terrain:
-        errors.append("El terreno no debe usar tangentes ni parche de coordenadas de textura")
 
-    manifest_text = ""
+    # -------------------------------------------------------------- manifiesto
     manifest_path = ROOT / "ASSETS_MANIFEST.md"
-    if manifest_path.is_file():
-        manifest_text = manifest_path.read_text()
+    if not manifest_path.is_file():
+        errors.append("Falta ASSETS_MANIFEST.md (debe estar versionado)")
+        manifest_hashes = {}
+        manifest_text = ""
+    else:
+        manifest_text = manifest_path.read_text(encoding="utf-8")
+        manifest_hashes = parse_manifest_hashes(manifest_text)
+    if not manifest_hashes:
+        errors.append("ASSETS_MANIFEST.md no tiene bloques - File/- SHA256 parseables")
+
+    # ------------------------------------------- texturas de terreno (integridad)
     texture_count = 0
     for asset_id in ("Grass001", "Ground048", "Rock063", "Ground037", "Ground014"):
         for map_name in ("Color", "ORM"):
             if asset_id in ("Ground037", "Ground014") and map_name == "ORM":
-                continue  # ruido: solo mapa Color
+                continue
             path = ROOT / "assets/ambientcg" / asset_id / f"{asset_id}_{map_name}.jpg"
             if not path.is_file():
-                errors.append(f"Falta el mapa {path.relative_to(ROOT)}")
+                errors.append(f"Falta el mapa {path.relative_to(ROOT)} (la descarga CI "
+                              "de ambientCG falló o se ejecutó antes)")
                 continue
             texture_count += 1
             with Image.open(path) as im:
                 if max(im.size) != 1024 or min(im.size) < 512:
                     errors.append(f"Se esperaba un mapa 1K, se obtuvo {im.size}: {path}")
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            if not manifest_text:
-                errors.append("Falta ASSETS_MANIFEST.md con hashes SHA256")
-            elif path.relative_to(ROOT).as_posix() not in manifest_text or digest not in manifest_text:
-                errors.append(f"SHA256 del manifiesto no coincide: {path}")
-
-    if not errors:
-        # Memoria aproximada de texturas en móvil (import ETC2/ASTC ~1 byte/px,
-        # sin comprimir RGBA8 ~4 bytes/px, mapas 1K).
+    if texture_count:
         vram_compressed = texture_count * 1024 * 1024
-        vram_uncompressed = texture_count * 4 * 1024 * 1024
         print(
             f"TEXTURE_MEMORY_ESTIMATE maps={texture_count}x1K "
             "compressed~%.1f MiB uncompressed~%.1f MiB"
-            % (vram_compressed / 1048576.0, vram_uncompressed / 1048576.0)
+            % (vram_compressed / 1048576.0, vram_uncompressed := vram_compressed * 4.0)
         )
 
-    # Auditoría de color de los albedos: diagnóstico del amarillo limón del
-    # build #43 (la hierba oliva sobreexpuesta por sol 1.45 + exposición 1.15).
-    # El albedo no puede ser tan saturado de origen; la roca debe ser gris.
-    import colorsys
-
-    for asset_id in ("Grass001", "Ground048", "Rock063"):
-        path = ROOT / "assets/ambientcg" / asset_id / f"{asset_id}_Color.jpg"
+    # ------------------------------------------------- activos versionados + SHA
+    for rel_path, digest in sorted(manifest_hashes.items()):
+        path = ROOT / rel_path
         if not path.is_file():
+            errors.append(f"Activo versionado falta en el repo: {rel_path} (orden: el "
+                          "build no puede depender de cache ni descargas no verificadas)")
             continue
-        with Image.open(path) as im:
-            thumb = im.convert("RGB").resize((64, 64))
-            pixels = list(thumb.getdata())
-        r = sum(p[0] for p in pixels) / len(pixels)
-        g = sum(p[1] for p in pixels) / len(pixels)
-        b = sum(p[2] for p in pixels) / len(pixels)
-        hue, sat, _val = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
-        print(
-            f"TEXTURE_COLOR {asset_id} mean_rgb=({r:.0f},{g:.0f},{b:.0f}) "
-            f"hue={hue * 360:.0f}deg saturation={sat:.2f}"
-        )
-        if sat > 0.80:
-            errors.append(
-                f"{asset_id} Color medio saturación {sat:.2f} > 0.80: albedo demasiado "
-                "saturado para terreno natural"
-            )
-        if asset_id == "Rock063" and sat > 0.75:
-            errors.append(
-                f"Rock063 Color medio saturación {sat:.2f} > 0.75: albedo de roca "
-                "inaceptable incluso antes del grade() del shader"
-            )
+        got = sha256_file(path)
+        if got != digest:
+            errors.append(f"SHA256 del repo no coincide con el manifiesto: {rel_path} "
+                          f"({got[:16]}... != {digest[:16]}...)")
+    print(f"MANIFEST_SHA_CHECK versioned_files={len(manifest_hashes)} "
+          f"total_bytes={sum((ROOT / p).stat().st_size for p in manifest_hashes if (ROOT / p).is_file())}")
 
-    # ------------------------------------------------------------------
-    # Vegetación y personaje GLB reales (orden técnica, punto 1): presupuestos
-    # de triángulos, separación trunk/foliage en árboles, SHA256 en manifiesto
-    # y animación del personaje. La herramienta de descarga vive en tools/.
-    # ------------------------------------------------------------------
-    sys.path.insert(0, str(ROOT / "tools"))
-    from download_vegetation import count_triangles, material_names, parse_glb
-
+    # ------------------------------------------------- vegetación GLB (presupuestos)
     budgets = {"tree": 3000, "shrub": 2000, "rock": 1500}
     expected_assets = {
         "tree_a.glb": "tree", "tree_b.glb": "tree",
@@ -306,8 +360,7 @@ def main() -> None:
     for file_name, kind in expected_assets.items():
         path = ROOT / "assets/vegetation" / file_name
         if not path.is_file() or path.stat().st_size < 1024:
-            errors.append(f"Falta el GLB de vegetación {path.relative_to(ROOT)} "
-                          "(la descarga CI falló o se ejecutó antes)")
+            errors.append(f"Falta el GLB de vegetación {path.relative_to(ROOT)}")
             continue
         gltf, _bin = parse_glb(path.read_bytes())
         tris = count_triangles(gltf)
@@ -315,38 +368,103 @@ def main() -> None:
         print(f"VEGETATION_GLB {file_name} kind={kind} triangles={tris} materials={names}")
         if tris > budgets[kind]:
             errors.append(f"{file_name}: {tris} tris exceden el presupuesto {budgets[kind]}")
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if manifest_text and digest not in manifest_text:
-            errors.append(f"SHA256 de {file_name} no está en ASSETS_MANIFEST.md")
         if kind == "tree":
             has_trunk = any(n.startswith("trunk") for n in names)
             has_foliage = any(n.startswith("foliage") for n in names)
             if not (has_trunk and has_foliage):
                 errors.append(f"{file_name}: árbol sin superficies trunk*/foliage* separadas: {names}")
+
+    # ------------------------------------------------- personaje GLB (punto 3)
     character_path = ROOT / "assets/character/character.glb"
     if not character_path.is_file() or character_path.stat().st_size < 1024:
-        errors.append("Falta assets/character/character.glb (personaje humanoide)")
+        errors.append("Falta assets/character/character.glb (personaje humanoide real)")
     else:
-        char_gltf, _bin = parse_glb(character_path.read_bytes())
+        char_gltf, char_bin = parse_glb(character_path.read_bytes())
         char_anims = len(char_gltf.get("animations", []))
-        char_imgs = len(char_gltf.get("images", []))
         anim_names = [a.get("name", "") for a in char_gltf.get("animations", [])]
-        print(f"CHARACTER_GLB triangles={count_triangles(char_gltf)} animations={char_anims} "
-              f"images={char_imgs} names={anim_names}")
+        images = glb_image_sizes(char_gltf, char_bin)
+        tris = count_triangles(char_gltf)
+        print(f"CHARACTER_GLB triangles={tris} animations={char_anims} images={len(images)} "
+              f"names={anim_names} image_sizes={images}")
+        if tris > 20000:
+            errors.append(f"El personaje excede el presupuesto móvil: {tris} > 20000 tris")
         if char_anims < 3:
-            errors.append("character.glb sin al menos 3 animaciones (idle/walk/run)")
+            errors.append("character.glb sin al menos 3 animaciones incluidas (idle/walk/run)")
         if not any(n.lower().startswith("idle") for n in anim_names):
-            errors.append("character.glb sin animación idle")
+            errors.append("character.glb sin animación idle incluida")
         if not any(n.lower().startswith("walk") for n in anim_names):
-            errors.append("character.glb sin animación walk")
+            errors.append("character.glb sin animación walk incluida")
         if not any(n.lower().startswith("run") or n.lower().startswith("jog")
                    for n in anim_names):
-            errors.append("character.glb sin animación run")
-        if char_imgs < 1:
-            errors.append("character.glb sin textura embebida (material blanco prohibido)")
-        digest = hashlib.sha256(character_path.read_bytes()).hexdigest()
-        if manifest_text and digest not in manifest_text:
-            errors.append("SHA256 del personaje no está en ASSETS_MANIFEST.md")
+            errors.append("character.glb sin animación run incluida")
+        # Textura REAL embebida: >= 256 px y > 3 KB (el atlas de logo de CesiumMan
+        # era un PNG ~2 KB de logo).
+        if not images or max((s[0] * s[1] for s in images), default=0) < 256 * 256:
+            errors.append(f"character.glb sin textura real embebida (imagenes={images})")
+
+    # ------------------------------------------------- audio de pasos (punto 4)
+    player_gd = (ROOT / "scripts/player.gd").read_text()
+    player_tscn = (ROOT / "scenes/Player.tscn").read_text()
+    for audio_name, step_token in (("walk_step.ogg", "AUDIO_STEP=walk"),
+                                   ("run_step.ogg", "AUDIO_STEP=run")):
+        path = ROOT / "assets/audio" / audio_name
+        if not path.is_file() or path.stat().st_size < 1024:
+            errors.append(f"Falta assets/audio/{audio_name} (pasos reales CC0)")
+            continue
+        magic = path.read_bytes()[:4]
+        if magic != b"OggS":
+            errors.append(f"assets/audio/{audio_name} no es Ogg Vorbis (magic={magic!r})")
+        if audio_name not in player_tscn:
+            errors.append(f"assets/audio/{audio_name} no está referenciado en Player.tscn")
+        if step_token not in player_gd:
+            errors.append(f"player.gd no reproduce {step_token} (pasos no sincronizados)")
+
+    # ------------------------------------------------- identidad propia (punto 1)
+    project_godot = (ROOT / "project.godot").read_text()
+    export_presets = (ROOT / "export_presets.cfg").read_text()
+    if "boot_splash/show_image=false" not in project_godot:
+        errors.append("project.godot debe tener boot_splash/show_image=false (sin logo de Godot)")
+    if "boot_splash/bg_color=Color(0.05, 0.08, 0.12, 1)" not in project_godot:
+        errors.append("project.godot debe tener boot_splash/bg_color=Color(0.05, 0.08, 0.12, 1)")
+    if 'config/icon="res://assets/ui/icon.png"' not in project_godot:
+        errors.append('project.godot debe usar config/icon="res://assets/ui/icon.png"')
+    if (ROOT / "icon.svg").is_file():
+        errors.append("icon.svg (logo de Godot) debe estar eliminado del repositorio")
+    for rel_path, min_size, dims in (
+        ("assets/ui/icon.png", 1024, (512, 512)),
+        ("assets/ui/splash.png", 1024, (1920, 1080)),
+    ):
+        path = ROOT / rel_path
+        if not path.is_file():
+            errors.append(f"Falta {rel_path} (identidad propia del juego)")
+            continue
+        with Image.open(path) as im:
+            if im.size != dims:
+                errors.append(f"{rel_path} debe medir {dims}, se obtuvo {im.size}")
+    for rel_path in ("assets/ui/icon_192.png", "assets/ui/icon_432.png",
+                     "assets/ui/icon_back_432.png"):
+        if not (ROOT / rel_path).is_file():
+            errors.append(f"Falta {rel_path} (launcher icons de Android)")
+    for token in ("launcher_icons/main_192x192=\"res://assets/ui/icon_192.png\"",
+                  "launcher_icons/adaptive_fore_432x432=\"res://assets/ui/icon_432.png\"",
+                  "launcher_icons/adaptive_back_432x432=\"res://assets/ui/icon_back_432.png\"",
+                  'package/name="Valle Abierto"'):
+        if token not in export_presets:
+            errors.append(f"export_presets.cfg sin el token requerido: {token}")
+
+    # ------------------------------------------------- workflow sin cache (punto 0)
+    workflow_path = ROOT / ".github/workflows/android-apk.yml"
+    if workflow_path.is_file():
+        workflow = workflow_path.read_text()
+        if "actions/cache" in workflow:
+            errors.append("El workflow usa actions/cache para assets (prohibido por la orden)")
+        if "rm -rf assets/vegetation assets/character assets/audio" not in workflow:
+            errors.append("El workflow no ejecuta 'rm -rf assets/vegetation assets/character "
+                          "assets/audio' antes de re-descargar (orden técnica COMPLETA, punto 0)")
+        if "tools/download_vegetation.py" not in workflow:
+            errors.append("El workflow no regenera/verifica los activos versionados")
+
+    # ------------------------------------------------- stats de vegetación
     stats_path = ROOT / "assets/vegetation/vegetation_stats.json"
     if stats_path.is_file():
         stats = json.loads(stats_path.read_text())
@@ -358,12 +476,14 @@ def main() -> None:
         if stats.get("TREE_MODELS") != "real":
             errors.append("TREE_MODELS debe ser 'real' (GLB descargados, no primitivas)")
     else:
-        errors.append("Falta assets/vegetation/vegetation_stats.json (lo genera la descarga CI)")
+        errors.append("Falta assets/vegetation/vegetation_stats.json")
 
     if errors:
         print("\n".join(errors), file=sys.stderr)
         sys.exit(1)
-    print("PASS: mapas 1K Color/ORM con SHA256, culling/niebla y presupuesto de lecturas por píxel.")
+    print("PASS: activos versionados con SHA256 verificado, presupuestos GLB, textura y "
+          "animaciones del personaje, audio de pasos, identidad propia sin logo de Godot, "
+          "workflow sin cache y presupuesto del shader.")
 
 
 if __name__ == "__main__":

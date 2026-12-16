@@ -1,51 +1,48 @@
 #!/usr/bin/env python3
-"""Descarga vegetación y personaje reales (GLB) en CI — orden técnica del propietario.
+"""Descarga y verifica los activos reales del juego: vegetacion, personaje y audio.
 
-Cambios de la orden 0.3.2 (build #69):
-- Árboles con COPA SÓLIDA: Quaternius "Stylized Nature" (CC0, SPDX en el
-  propio repo de origen). CommonTree/Pine tienen malla de copa CERRADA con
-  materiales separados Bark*/Leaves* (island_tree_01/02 de Poly Haven se
-  descartaron: copa en tarjetas alpha que se ve como ramas secas, y su malla
-  fotogramétrica de 467 MB no simplifica dentro del presupuesto de memoria).
-- Personaje: KayKit "Knight" (CC0, Kay Lousberg) con textura 1024x1024
-  embebida y animaciones Idle/Walking_A/Running_A/Jump. CesiumMan.glb se
-  descartó: su GLB binario upstream (glTF-Sample-Assets) trae un atlas de
-  logotipo en vez de la textura del personaje y solo trae "walk".
-- TODAS las texturas embebidas de los GLB se reescalan a 512 px (orden:
-  "Reducir a <= 3000 tris por arbol y textura 512 px" + APK <= 50 MB).
-- Las animaciones del personaje se podan a {Idle, Walking_A, Running_A,
-  Jump_Start, Jump_Land} y gltf-transform prune limpia los accessors
-  huerfanos (el GLB original pesa 3.6 MB solo de animaciones).
+ORDEN TECNICA COMPLETA (build #70+): los GLB y el audio estan VERSIONADOS en el
+repositorio (assets/vegetation, assets/character, assets/audio). En cada build:
+  rm -rf assets/vegetation assets/character assets/audio
+  python3 tools/download_vegetation.py
+y el build FALLA si el SHA256 de cada archivo regenerado no coincide con
+ASSETS_MANIFEST.md. Sin actions/cache: todo se descarga de las URLs oficiales.
 
-Fuentes (todas verificadas antes del commit de esta herramienta):
-- Quaternius Stylized Nature vía espejo GitHub series-ai/jam-ready-assets
-  (CC0 1.0, archivo License.txt con SPDX-License-Identifier: CC0-1.0 junto a
-  los modelos; https://quaternius.com/packs/stylizednaturemegakit.html).
-  Los blobs son Git LFS: se sirven con media.githubusercontent.com/media/...
-- KayKit Adventurers vía espejo GitHub (CC0): Knight.glb con textura y 76
-  animaciones; se registran la URL exacta y el LICENSE del espejo.
+Modos:
+  (sin flag)  --verify: regenera todo desde las URLs oficiales y compara el
+              SHA256 de cada archivo contra el manifiesto versionado. Falla si
+              difiere. NO modifica el manifiesto.
+  --update-manifest: regenera y REESCRIBE las secciones del manifiesto (uso del
+              agente cuando un activo cambia de forma intencionada).
 
-Pipeline por modelo Quaternius:
+Fuentes oficiales (verificadas):
+- Quaternius "Stylized Nature" via espejo GitHub series-ai/jam-ready-assets
+  (CC0 1.0, License.txt con SPDX junto a los modelos; blobs Git LFS servidos
+  por media.githubusercontent.com/media/...).
+- KayKit "Knight" via espejo GitHub DarkRewar/SurvivorsStarterKit (CC0;
+  LICENSE-KayKit del pack Character Pack Adventurers de Kay Lousberg).
+- Pasos de caminar/correr: OpenGameArt "Footsteps" de GboxMikeFozzy (CC0),
+  archivos OGG individuales servidos por opengameart.org/sites/default/files.
+
+Pipeline por modelo Quaternius (determinista, versiones fijadas):
   1. Descargar {slug}.gltf + {slug}.bin + texturas PNG externas.
-  2. Renombrar materiales a trunk*/foliage* (Bark* -> trunk, Leaves/Leaf/
-     Flowers -> foliage; obligatorio para el viento por copa).
-  3. Reescalar TODAS las texturas a 512 px (PNG si tienen alfa, JPEG si no).
-  4. Empaquetar un GLB único (JSON + BIN + imágenes embebidas).
-  5. Simplificar con gltf-transform weld+simplify (npx) hasta el presupuesto:
-     árbol <= 3000, arbusto <= 2000, roca <= 1500 tris.
-  6. Verificar materiales/triángulos, calcular SHA256 y registrar el manifiesto.
+  2. Renombrar materiales a trunk*/foliage* (obligatorio para el viento por copa).
+  3. Reescalar TODAS las texturas embebidas a 512 px (Pillow fijado en CI).
+  4. Empaquetar un GLB unico (JSON + BIN + imagenes embebidas).
+  5. Simplificar con gltf-transform weld+simplify version fijada 4.5.1 hasta el
+     presupuesto: arbol <= 3000, arbusto <= 2000, roca <= 1500 tris.
+  6. Verificar materiales/triangulos, calcular SHA256 y comprobar el manifiesto.
 
-Salidas: assets/vegetation/*.glb, assets/character/character.glb,
-vegetation_stats.json (para los logs de runtime) y sección nueva en
-ASSETS_MANIFEST.md (ID, URL exacta, licencia, SHA256, triángulos, materiales).
-
-Idempotente: si el GLB ya existe (cache de Actions) se reutiliza y solo se
-regeneran el manifiesto y el JSON de estadísticas.
+Personaje KayKit Knight: se podan las 76 animaciones a {Idle, Walking_A,
+Running_A, Jump_Start, Jump_Land}, gltf-transform prune (4.5.1) limpia los
+accessors huerfanos y las texturas se reescalan a 512 px.
 """
 from pathlib import Path
+import argparse
 import hashlib
 import io
 import json
+import re
 import ssl
 import struct
 import subprocess
@@ -56,29 +53,33 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 VEG_DIR = ROOT / "assets" / "vegetation"
 CHAR_DIR = ROOT / "assets" / "character"
+AUDIO_DIR = ROOT / "assets" / "audio"
 STATS_PATH = VEG_DIR / "vegetation_stats.json"
 MANIFEST_PATH = ROOT / "ASSETS_MANIFEST.md"
 
 CTX = ssl.create_default_context()
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) godot-android-ci/0.5"}
 
+# Version FIJADA para reproducibilidad byte a byte entre sandbox y CI.
+GLTF_TRANSFORM_VERSION = "@gltf-transform/cli@4.5.1"
+
 KAYKIT_LICENSE = ("CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ "
                   "KayKit 'Character Pack Adventurers' by Kay Lousberg, espejo: "
                   "github.com/DarkRewar/SurvivorsStarterKit LICENSE-KayKit")
 KNIGHT_URL = ("https://raw.githubusercontent.com/DarkRewar/SurvivorsStarterKit/main/"
               "addons/kaykit_characters/Knight.glb")
-# Quaternius Stylized Nature (CC0 1.0, License.txt con SPDX junto a los
-# modelos). Los binarios del espejo son Git LFS: sirven por media.githubusercontent.
 QUAT_BASE = ("https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/"
              "quaternius-stylized-nature/3D/nature")
 QUAT_LICENSE = ("CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ "
                 "Quaternius 'Stylized Nature Mega Kit' (License.txt con SPDX CC0-1.0 "
                 "en el espejo github.com/series-ai/jam-ready-assets)")
 
-# Mínimo exigido por el propietario: 2 árboles, 2 arbustos, 3 rocas.
-# Orden 0.3.2: árboles con copa sólida cerrada y <= 3000 tris; textura 512 px.
-# CommonTree_5 (3182) y Pine_5 (1646) son las variantes con menos triángulos
-# que conservan la separación Bark*/Leaves* para el viento por copa.
+AUDIO_LICENSE = ("CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ "
+                 "OpenGameArt 'Footsteps' de GboxMikeFozzy "
+                 "(https://opengameart.org/content/footsteps-0)")
+
+# Minimo exigido por el propietario: 2 arboles, 2 arbustos, 3 rocas.
+# Orden 0.3.2: arboles con copa solida cerrada y <= 3000 tris; textura 512 px.
 ASSETS = [
     {"slug": "CommonTree_5", "out": "tree_a.glb", "kind": "tree", "budget": 3000},
     {"slug": "Pine_5", "out": "tree_b.glb", "kind": "tree", "budget": 3000},
@@ -87,6 +88,17 @@ ASSETS = [
     {"slug": "Rock_Medium_1", "out": "rock_a.glb", "kind": "rock", "budget": 1500},
     {"slug": "Rock_Medium_2", "out": "rock_b.glb", "kind": "rock", "budget": 1500},
     {"slug": "Rock_Medium_3", "out": "rock_c.glb", "kind": "rock", "budget": 1500},
+]
+
+# Pasos de caminar y correr (orden tecnica COMPLETA, punto 4): dos archivos
+# distintos del mismo pack CC0, descargados verbatim (sin conversion).
+STEP_AUDIO = [
+    {"out": "walk_step.ogg", "url": "https://opengameart.org/sites/default/files/01-footstep.ogg",
+     "source": "https://opengameart.org/content/footsteps-0",
+     "format": "Ogg Vorbis mono 48 kHz, 0.154 s"},
+    {"out": "run_step.ogg", "url": "https://opengameart.org/sites/default/files/03-footstep.ogg",
+     "source": "https://opengameart.org/content/footsteps-0",
+     "format": "Ogg Vorbis mono 48 kHz, 0.317 s"},
 ]
 
 # Animaciones que el personaje necesita (orden: idle/walk/run + salto).
@@ -118,7 +130,7 @@ def sha256(data: bytes) -> str:
 # ---------------------------------------------------------------- GLB helpers
 
 def pack_glb(gltf: dict, bin_data: bytes, images: dict[int, bytes]) -> bytes:
-    """Empaqueta gltf + bin + imágenes en un GLB binario único."""
+    """Empaqueta gltf + bin + imagenes en un GLB binario unico."""
     for image_index in sorted(images.keys()):
         data = images[image_index]
         view_index = len(gltf["bufferViews"])
@@ -164,10 +176,6 @@ def parse_glb(data: bytes) -> tuple[dict, bytes]:
     return json.loads(json_data), bin_data
 
 
-def write_glb(path: Path, data: bytes) -> None:
-    path.write_bytes(data)
-
-
 def count_triangles(gltf: dict) -> int:
     total = 0
     for mesh in gltf.get("meshes", []):
@@ -204,11 +212,7 @@ def material_names(gltf: dict) -> list[str]:
 
 
 def rename_materials(gltf: dict, kind: str) -> None:
-    """Nombres obligatorios: trunk* en la madera, foliage* en la copa.
-
-    Regla por palabra clave (leaf/twig -> foliage; bark/branch/trunk -> trunk);
-    los materiales sin palabra clave se asignan por tipo del asset: en árboles
-    el material base es madera (trunk), en arbustos es copa (foliage)."""
+    """Nombres obligatorios: trunk* en la madera, foliage* en la copa."""
     counters = {"trunk": 0, "foliage": 0, "rock": 0}
     for material in gltf.get("materials", []):
         name = (material.get("name") or "").lower()
@@ -249,8 +253,9 @@ def _encode_image(im, quality: int = 88) -> bytes:
 def resize_glb_textures(path: Path, max_size: int = TEXTURE_MAX_SIZE) -> int:
     """Reescala TODAS las texturas embebidas del GLB a max_size px (orden 0.3.2).
 
-    Devuelve el número de imágenes reescaladas. Recorre las imágenes del GLB
-    re empaquetando el buffer binario completo (nueva estructura del archivo)."""
+    Devuelve el numero de imagenes reescaladas. Recorre las imagenes del GLB
+    re empaquetando el buffer binario completo (nueva estructura del archivo).
+    Determinista: Pillow se fija a la misma version en CI (Pillow==11.3.0)."""
     from PIL import Image
     gltf, bin_data = parse_glb(path.read_bytes())
     images = {}
@@ -275,7 +280,7 @@ def resize_glb_textures(path: Path, max_size: int = TEXTURE_MAX_SIZE) -> int:
         images[image_index] = data
         image["mimeType"] = f"image/{fmt}"
     # Reconstruye el buffer: mantiene las vistas no-imagen y sustituye las de
-    # imagen. remap: índice antiguo -> nuevo índice para las vistas NO imagen.
+    # imagen. remap: indice antiguo -> nuevo indice para las vistas NO imagen.
     new_bin = bytearray()
     new_views = []
     remap = {}
@@ -292,8 +297,8 @@ def resize_glb_textures(path: Path, max_size: int = TEXTURE_MAX_SIZE) -> int:
         remap[view_index] = len(new_views)
         new_views.append(new_view)
     # Remapea TODAS las referencias a bufferView (accessors, primitivas, skins)
-    # ANTES de añadir las imágenes (sus índices nuevos ya son válidos y no se
-    # tocan después).
+    # ANTES de anadir las imagenes (sus indices nuevos ya son validos y no se
+    # tocan despues).
     def remap_refs(node) -> None:
         if isinstance(node, dict):
             if "bufferView" in node and isinstance(node["bufferView"], int):
@@ -309,7 +314,7 @@ def resize_glb_textures(path: Path, max_size: int = TEXTURE_MAX_SIZE) -> int:
     remap_refs(gltf.get("animations", []))
     remap_refs(gltf.get("skins", []))
     ordered = new_views
-    # Añade las imágenes al final con sus nuevos bufferViews.
+    # Anade las imagenes al final con sus nuevos bufferViews.
     for image_index in sorted(images.keys()):
         data = images[image_index]
         offset = len(new_bin)
@@ -340,19 +345,16 @@ def resize_glb_textures(path: Path, max_size: int = TEXTURE_MAX_SIZE) -> int:
 
 
 def _run_gltf_transform(args: list[str]) -> None:
-    cmd = ["npx", "--yes", "@gltf-transform/cli"] + args
+    # Version FIJADA: el simplify/prune debe ser identico byte a byte en el
+    # sandbox y en CI para que el SHA256 del manifiesto se reproduzca.
+    cmd = ["npx", "--yes", GLTF_TRANSFORM_VERSION] + args
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
     if result.returncode != 0:
         raise SystemExit(f"gltf-transform {args[0]} fallo: {result.stderr[-800:]}")
 
 
 def simplify_glb(path: Path, budget: int) -> int:
-    """weld + gltf-transform simplify hasta el presupuesto; devuelve el conteo final.
-
-    Los GLB fotogramétricos vienen sin soldar (cada triángulo repite vértices) y
-    eso bloquea al simplificador: la documentación de gltf-transform exige un
-    weld previo para que simplify alcance el ratio objetivo.
-    """
+    """weld + gltf-transform simplify hasta el presupuesto; devuelve el conteo final."""
     gltf, _bin = parse_glb(path.read_bytes())
     tris = count_triangles(gltf)
     if tris <= budget:
@@ -406,12 +408,6 @@ def download_quaternius(asset: dict) -> dict:
     slug = asset["slug"]
     out_path = VEG_DIR / asset["out"]
     model_url = f"{QUAT_BASE}/{slug}.gltf"
-    if out_path.is_file() and out_path.stat().st_size > 1024:
-        gltf, _bin = parse_glb(out_path.read_bytes())
-        print(f"  {slug}: reutilizando cache {out_path.name} "
-              f"({count_triangles(gltf)} tris)", flush=True)
-        return _summary_from_glb(asset, gltf, out_path, model_url, QUAT_LICENSE)
-
     print(f"  {slug}: descargando {model_url}", flush=True)
     gltf_bytes = http_get(model_url)
     if not gltf_bytes.lstrip().startswith(b"{"):
@@ -419,7 +415,7 @@ def download_quaternius(asset: dict) -> dict:
                          f"(primeros bytes: {gltf_bytes[:40]!r})")
     gltf = json.loads(gltf_bytes)
 
-    # Binario del buffer principal + imágenes externas (PNG junto al gltf).
+    # Binario del buffer principal + imagenes externas (PNG junto al gltf).
     bin_data = b""
     for buffer in gltf.get("buffers", []):
         uri = buffer.get("uri")
@@ -450,9 +446,7 @@ def download_quaternius(asset: dict) -> dict:
 
 
 def prune_animations(gltf: dict, keep: set[str]) -> list[str]:
-    """Deja solo las animaciones de keep; devuelve las conservadas.
-
-    Los accessors huerfanos se limpian después con gltf-transform prune."""
+    """Deja solo las animaciones de keep; devuelve las conservadas."""
     animations = gltf.get("animations", [])
     kept = []
     removed = []
@@ -471,11 +465,10 @@ def prune_animations(gltf: dict, keep: set[str]) -> list[str]:
 
 def download_character() -> dict:
     out_path = CHAR_DIR / "character.glb"
-    if not (out_path.is_file() and out_path.stat().st_size > 1024):
-        CHAR_DIR.mkdir(parents=True, exist_ok=True)
-        data = http_get(KNIGHT_URL)
-        out_path.write_bytes(data)
-        print(f"  Knight: {len(data) // 1024}KB descargado de {KNIGHT_URL}", flush=True)
+    CHAR_DIR.mkdir(parents=True, exist_ok=True)
+    data = http_get(KNIGHT_URL)
+    out_path.write_bytes(data)
+    print(f"  Knight: {len(data) // 1024}KB descargado de {KNIGHT_URL}", flush=True)
     gltf, char_bin = parse_glb(out_path.read_bytes())
     animations = [a.get("name", "") for a in gltf.get("animations", [])]
     missing = {"Idle", "Walking_A", "Running_A"} - set(animations)
@@ -485,7 +478,7 @@ def download_character() -> dict:
     images_before = len(gltf.get("images", []))
     if images_before < 1:
         raise SystemExit("Knight.glb sin textura embebida (material blanco prohibido)")
-    kept = prune_animations(gltf, KEEP_ANIMS)
+    prune_animations(gltf, KEEP_ANIMS)
     # Reescribe el GLB con la lista podada (sin tocar el binario).
     json_bytes = json.dumps(gltf, separators=(",", ":")).encode()
     json_pad = b" " * ((-len(json_bytes)) % 4)
@@ -516,63 +509,165 @@ def download_character() -> dict:
     }
 
 
-def write_outputs(summaries: list[dict]) -> None:
+def download_step_audio() -> list[dict]:
+    """Pasos CC0 verbatim (orden tecnica COMPLETA, punto 4): sin conversion."""
+    summaries = []
+    AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    for item in STEP_AUDIO:
+        out_path = AUDIO_DIR / item["out"]
+        data = http_get(item["url"])
+        if data[:4] != b"OggS":
+            raise SystemExit(f"{item['out']}: la fuente no sirve Ogg Vorbis "
+                             f"(magic={data[:4]!r})")
+        out_path.write_bytes(data)
+        print(f"  {item['out']}: {len(data)} bytes verbatim de {item['url']}", flush=True)
+        summaries.append({
+            "id": item["out"].replace(".ogg", ""),
+            "kind": "audio",
+            "file": f"assets/audio/{item['out']}",
+            "url": item["url"],
+            "source": item["source"],
+            "license": AUDIO_LICENSE,
+            "sha256": sha256(data),
+            "format": item["format"],
+        })
+    return summaries
+
+
+# ------------------------------------------------------------------ manifiesto
+
+def manifest_blocks(summaries: list[dict]) -> list[str]:
+    """Bloques del manifiesto para vegetacion + personaje + audio."""
+    lines = [
+        "",
+        "## Vegetacion, personaje y audio (versionados en el repositorio — orden tecnica COMPLETA)",
+        "",
+        "Los archivos de esta seccion estan COMMITEADOS en el repositorio. En cada",
+        "build el workflow ejecuta `rm -rf assets/vegetation assets/character",
+        "assets/audio`, vuelve a descargar las URLs oficiales y regenera los",
+        "archivos (gltf-transform 4.5.1 y Pillow fijados); falla si el SHA256 no",
+        "coincide con este manifiesto. Sin actions/cache para GLB, audio ni texturas.",
+        "",
+    ]
+    for s in summaries:
+        lines.append(f"- File: {s['file']}")
+        lines.append(f"- ID: {s['id']}")
+        if s["kind"] == "audio":
+            lines.append(f"- Source: {s['source']}")
+        lines.append(f"- URL: {s['url']}")
+        lines.append(f"- License: {s['license']}")
+        if s["kind"] in ("tree", "shrub", "rock"):
+            lines.append(f"- Triangles: {s['triangles']}")
+            lines.append(f"- Materials: {', '.join(s['materials'])}")
+            lines.append(f"- Height_m: {s['height_m']}")
+            lines.append("- Procesado: GLB empaquetado + texturas embebidas 512 px"
+                         " + gltf-transform weld/simplify 4.5.1")
+        elif s["kind"] == "character":
+            lines.append(f"- Triangles: {s['triangles']}")
+            lines.append(f"- Materials: {', '.join(s['materials'])}")
+            lines.append(f"- Animations: {', '.join(s['animations'])}")
+            lines.append("- Procesado: poda de animaciones + gltf-transform prune "
+                         "4.5.1 + texturas embebidas 512 px")
+        elif s["kind"] == "audio":
+            lines.append(f"- Format: {s['format']}")
+            lines.append("- Procesado: descarga verbatim sin conversion")
+        lines.append(f"- SHA256: {s['sha256']}")
+        lines.append("")
+    return lines
+
+
+def parse_manifest_hashes(text: str) -> dict[str, str]:
+    """Extrae {ruta_relativa: sha256} de los bloques '- File: ...' / '- SHA256: ...'."""
+    hashes: dict[str, str] = {}
+    current_file = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        file_match = re.match(r"^- File:\s*(\S+)", stripped)
+        if file_match:
+            current_file = file_match.group(1)
+            continue
+        sha_match = re.match(r"^- SHA256:\s*([0-9a-f]{64})\s*$", stripped)
+        if sha_match and current_file:
+            hashes[current_file] = sha_match.group(1)
+            current_file = None
+    return hashes
+
+
+def verify_against_manifest(summaries: list[dict]) -> None:
+    """Falla si el SHA256 regenerado difiere del manifiesto versionado."""
+    if not MANIFEST_PATH.is_file():
+        raise SystemExit("Falta ASSETS_MANIFEST.md (debe estar versionado)")
+    expected = parse_manifest_hashes(MANIFEST_PATH.read_text(encoding="utf-8"))
+    problems = []
+    for s in summaries:
+        got = expected.get(s["file"])
+        if got is None:
+            problems.append(f"{s['file']}: sin entrada - File/- SHA256 en ASSETS_MANIFEST.md")
+        elif got != s["sha256"]:
+            problems.append(f"{s['file']}: SHA256 regenerado {s['sha256'][:16]}... != "
+                            f"manifiesto {got[:16]}... (upstream o herramienta cambio)")
+    if problems:
+        print("VERIFY_ASSETS FAIL:", flush=True)
+        for problem in problems:
+            print("  " + problem, flush=True)
+        raise SystemExit(1)
+    print(f"VERIFY_ASSETS OK ({len(summaries)} archivos coinciden con ASSETS_MANIFEST.md)",
+          flush=True)
+
+
+def write_stats(summaries: list[dict]) -> None:
+    glb_summaries = [s for s in summaries if s["kind"] in ("tree", "shrub", "rock")]
     stats = {
         "TREE_MODELS": "real",
-        "trees": sum(1 for s in summaries if s["kind"] == "tree"),
-        "shrubs": sum(1 for s in summaries if s["kind"] == "shrub"),
-        "rocks": sum(1 for s in summaries if s["kind"] == "rock"),
-        "triangles": {s["file"].split("/")[-1]: s["triangles"] for s in summaries},
-        "heights": {s["file"].split("/")[-1]: s["height_m"] for s in summaries},
+        "trees": sum(1 for s in glb_summaries if s["kind"] == "tree"),
+        "shrubs": sum(1 for s in glb_summaries if s["kind"] == "shrub"),
+        "rocks": sum(1 for s in glb_summaries if s["kind"] == "rock"),
+        "triangles": {s["file"].split("/")[-1]: s["triangles"] for s in glb_summaries},
+        "heights": {s["file"].split("/")[-1]: s["height_m"] for s in glb_summaries},
         "budgets": {"tree": 3000, "shrub": 2000, "rock": 1500},
     }
     STATS_PATH.parent.mkdir(parents=True, exist_ok=True)
     STATS_PATH.write_text(json.dumps(stats, indent=1), encoding="utf-8")
 
-    rows = [
-        "",
-        "## Vegetación y personaje GLB (descarga CI — orden técnica del propietario)",
-        "",
-        "GLB reales descargados en cada build de Actions (sin primitivas). "
-        "Superficies renombradas a trunk*/foliage* para el viento por copa; "
-        "mapa ARM reempaquetado a la convención del PLAN (R=roughness, G=AO); "
-        "texturas embebidas reescaladas a 512 px (orden APK <= 50 MB y textura "
-        "512 en árboles).",
-        "",
-        "| ID | Tipo | URL exacta | Licencia | Triángulos | Materiales | SHA256 | Archivo |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
-    ]
-    for s in summaries:
-        rows.append(
-            f"| {s['id']} | {s['kind']} | {s['url'][:120]} | {s['license'][:60]} | "
-            f"{s['triangles']} | {', '.join(s['materials'])} | {s['sha256']} | {s['file']} |"
-        )
-    rows += [
-        "",
-        "Presupuestos (orden 0.3.2): árbol <= 3000 tris con copa sólida, "
-        "arbusto <= 2000 tris, roca <= 1500 tris (simplificados con "
-        "gltf-transform simplify cuando la fuente los excede). Texturas GLB "
-        "a 512 px. Personaje: KayKit Knight CC0 con textura y animaciones "
-        "Idle/Walking_A/Running_A/Jump_Start/Jump_Land.",
-        "",
-    ]
-    with MANIFEST_PATH.open("a", encoding="utf-8") as handle:
-        handle.write("\n".join(rows) + "\n")
-
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--update-manifest", action="store_true",
+                        help="reescribe las secciones GLB/audio del manifiesto "
+                             "(solo uso local del agente; en CI el manifiesto es "
+                             "versionado y solo se verifica)")
+    args = parser.parse_args()
+
     VEG_DIR.mkdir(parents=True, exist_ok=True)
     CHAR_DIR.mkdir(parents=True, exist_ok=True)
-    print("Descargando vegetación real (GLB) según la orden técnica 0.3.2:", flush=True)
+    AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    print("Descargando vegetacion, personaje y audio reales (orden tecnica COMPLETA):",
+          flush=True)
     summaries = []
     for asset in ASSETS:
         summaries.append(download_quaternius(asset))
     summaries.append(download_character())
-    write_outputs(summaries)
+    summaries.extend(download_step_audio())
+
+    write_stats(summaries)
+
+    if args.update_manifest:
+        # Local: reemplaza la seccion versionada del manifiesto.
+        old_text = MANIFEST_PATH.read_text(encoding="utf-8") if MANIFEST_PATH.is_file() else ""
+        marker = "## Vegetacion, personaje y audio"
+        if marker in old_text:
+            old_text = old_text[:old_text.index(marker)]
+        new_text = old_text.rstrip() + "\n" + "\n".join(manifest_blocks(summaries))
+        MANIFEST_PATH.write_text(new_text, encoding="utf-8")
+        print("ASSETS_MANIFEST.md secciones GLB/audio actualizadas", flush=True)
+    else:
+        # CI: verifica los archivos regenerados contra el manifiesto commiteado.
+        verify_against_manifest(summaries)
+
     trees = sum(1 for s in summaries if s["kind"] == "tree")
     shrubs = sum(1 for s in summaries if s["kind"] == "shrub")
     rocks = sum(1 for s in summaries if s["kind"] == "rock")
-    total_tri = sum(s["triangles"] for s in summaries)
+    total_tri = sum(s.get("triangles", 0) for s in summaries)
     print(f"VEGETATION_DOWNLOAD OK assets={len(summaries)} trees={trees} "
           f"shrubs={shrubs} rocks={rocks} tri_total={total_tri}", flush=True)
 

@@ -5,11 +5,16 @@ config_version=5
 
 [application]
 
-config/name="Android 3D Game"
-config/icon="res://icon.svg"
+config/name="Valle Abierto"
+; Orden tecnica COMPLETA punto 1: sin logo de Godot al iniciar; identidad
+; propia (icono y splash versionados en assets/ui/).
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.05, 0.08, 0.12, 1)
+boot_splash/fullsize=false
+config/icon="res://assets/ui/icon.png"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
-config/version="0.4.2"
+config/version="0.5.0"
 
 [editor_plugins]
 

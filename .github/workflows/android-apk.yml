@@ -53,41 +53,27 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb libgl1-mesa-dri mesa-utils python3-pil
+          # Pillow FIJADO (determinismo byte a byte del procesado de GLB/ORM):
+          # el SHA256 del manifiesto versionado se reproduce en cada build.
+          pip3 install --user "Pillow==11.3.0"
+          python3 -c "import PIL; assert PIL.__version__ == '11.3.0', PIL.__version__"
 
-      - name: Restore real CC0 vegetation and character GLBs
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            assets/vegetation
-            assets/character
-          key: vegetation-glb-v1-${{ hashFiles('tools/download_vegetation.py') }}
-
-      - name: Download and verify real ambientCG PBR textures
+      # Orden tecnica COMPLETA, punto 0: los activos reales estan VERSIONADOS en
+      # el repositorio. Sin cache de GitHub para GLB, audio ni texturas: cada
+      # build borra, re-descarga de las URLs oficiales y VERIFICA el SHA256
+      # contra ASSETS_MANIFEST.md; el build falla si no coinciden.
+      - name: Verify versioned game assets match the manifest (fresh download, no cache)
         run: |
+          rm -rf assets/vegetation assets/character assets/audio
           python3 scripts/download_ambientcg.py
-          test -s ASSETS_MANIFEST.md
-
-      - name: Download real CC0 vegetation GLBs and animated character
-        run: |
           python3 tools/download_vegetation.py
-          test -s assets/vegetation/vegetation_stats.json
-          test -s assets/character/character.glb
-
-      - name: Save vegetation GLB cache (aunque el run falle después)
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            assets/vegetation
-            assets/character
-          key: vegetation-glb-v1-${{ hashFiles('tools/download_vegetation.py') }}
 
       - name: Import and process project in Godot
         run: |
           ./Godot_v4.8-stable_linux.x86_64 --headless --editor --path "$GITHUB_WORKSPACE" --import
           ./Godot_v4.8-stable_linux.x86_64 --headless --editor --path "$GITHUB_WORKSPACE" --quit
 
-      - name: Validate visible meshes, PBR materials and GLB budgets
+      - name: Validate assets, budgets, identity and manifest SHA256
         run: |
           python3 tests/validate_assets.py
 
@@ -101,22 +87,23 @@ jobs:
           set -o pipefail
           ./Godot_v4.8-stable_linux.x86_64 --headless --path "$GITHUB_WORKSPACE" --quit-after 5 2>&1 | tee startup.log
           # Solo los errores reales de script/parse fallan el run; los mensajes
-          # "ERROR: ... still in use at exit" son ruido de limpieza del motor
-          # (aparecen siempre que la escena sigue montada al salir).
+          # "ERROR: ... still in use at exit" son ruido de limpieza del motor.
           if grep -E "SCRIPT ERROR:|Parse Error:" startup.log; then
             echo "Godot reported script errors on startup."
             exit 1
           fi
           grep -q "TERRAIN_MESH" startup.log
           grep -q "PLAYER_SPAWN" startup.log
+          grep -q "FP_CAMERA first_person=true" startup.log
+          grep -q "AUDIO_SETUP walk_stream=ok run_stream=ok" startup.log
 
-      - name: Probe main scene headless (player, cameras, joystick, animation)
+      - name: Probe main scene headless (first person camera, arms viewmodel, steps, HUD)
         shell: bash
         run: |
           set -o pipefail
           GODOT_BIN="./Godot_v4.8-stable_linux.x86_64" python3 tests/validate_scene.py 2>&1 | tee scene-probe.log
 
-      - name: Headless movement test (orden 0.3.2, prioridad 1 — input simulado)
+      - name: Headless movement test (input simulado, > 2 m y on_floor)
         shell: bash
         run: |
           set -o pipefail
@@ -136,20 +123,28 @@ jobs:
             echo "Godot reported script errors while capturing the main scene."
             exit 1
           fi
-          test -s artifacts/main-scene.png
-          # Las 8 capturas exigidas (orden 0.3.2): principal, materiales, vegetacion,
-          # par de viento, tercera persona y secuencia de movimiento (2).
+          # Orden tecnica COMPLETA, punto 5-6: principal.png es PRIMERA PERSONA
+          # con brazos al correr; la aerea solo es diagnostico.
+          test -s artifacts/principal.png
+          test -s artifacts/move-seq-1.png
+          test -s artifacts/move-seq-2.png
+          test -s artifacts/diagnostic-aerial.png
           SAVED=$(grep -c "SCREENSHOT_SAVED" capture.log || true)
           if [ "$SAVED" -lt 8 ]; then
             echo "Capturas guardadas: $SAVED (se exigen 8)"
             exit 1
           fi
+          grep -q "FP_CAPTURE .*is_player_camera=true" capture.log
+          if ! grep -qE "ARMS_FRUSTUM left=true|ARMS_FRUSTUM right=true" capture.log; then
+            echo "ARMS_FRUSTUM sin ningun brazo en el frustum (viewmodel de brazos no visible)"
+            exit 1
+          fi
+          grep -q "AUDIO_STEP=run" capture.log
+          grep -q "AUDIO_STEP=walk" capture.log
           grep -q "MOVE_SEQ" capture.log
-          test -s artifacts/move-seq-1.png
-          test -s artifacts/move-seq-2.png
           python3 - <<'PY'
           from PIL import Image, ImageStat
-          image = Image.open("artifacts/main-scene.png").convert("RGB")
+          image = Image.open("artifacts/principal.png").convert("RGB")
           if image.width < 640 or image.height < 360 or image.width <= image.height:
               raise SystemExit(f"Screenshot must be landscape 16:9: {image.size}")
           ratio = image.width / image.height
@@ -166,31 +161,30 @@ jobs:
               raise SystemExit(f"Screenshot appears empty: only {colors} colors")
           print(f"Screenshot geometry verified: {image.size}, 16:9 landscape, mean brightness={brightness:.2f}, sampled colors={colors}")
           PY
-          python3 tests/validate_capture.py artifacts/main-scene.png
-          python3 tests/validate_capture_quality.py artifacts/main-scene.png
+          python3 tests/validate_capture.py artifacts/principal.png
+          python3 tests/validate_capture_quality.py artifacts
 
       - name: Validate ProtonScatter vegetation, GLB prototypes and foliage wind
         run: |
           python3 tests/validate_vegetation.py
 
-      - name: Export Android ARM64 release APK (orden 0.3.2, APK <= 50 MB)
+      - name: Export Android ARM64 release APK (gate duro: <= 50 MB)
         run: |
           mkdir -p build/android
-          # Keystore efímero para firmar la release (instalable en el teléfono);
-          # no contiene secretos del repo y se regenera en cada run.
+          # Keystore efimero para firmar la release; se regenera en cada run.
           keytool -genkeypair -v -keystore release.keystore -alias android3d \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass android3dgame_ci -keypass android3dgame_ci \
-            -dname "CN=Android 3D Game CI, OU=Dev, O=Personal, L=Web, S=Web, C=DO"
+            -dname "CN=Valle Abierto CI, OU=Dev, O=Personal, L=Web, S=Web, C=DO"
           sed -i "s|version/code=1|version/code=${GITHUB_RUN_NUMBER}|" export_presets.cfg
           sed -i "/^\[preset.0.options\]/a keystore/release=\"$GITHUB_WORKSPACE/release.keystore\"\nkeystore/release_user=\"android3d\"\nkeystore/release_password=\"android3dgame_ci\"" export_presets.cfg
-          ./Godot_v4.8-stable_linux.x86_64 --headless --path "$GITHUB_WORKSPACE" --export-release "Android" "build/android/android-3d-game-build-${GITHUB_RUN_NUMBER}.apk"
-          APK="build/android/android-3d-game-build-${GITHUB_RUN_NUMBER}.apk"
+          ./Godot_v4.8-stable_linux.x86_64 --headless --path "$GITHUB_WORKSPACE" --export-release "Android" "build/android/valle-abierto-build-${GITHUB_RUN_NUMBER}.apk"
+          APK="build/android/valle-abierto-build-${GITHUB_RUN_NUMBER}.apk"
           test -s "$APK"
           SIZE_BYTES=$(stat -c%s "$APK")
           MAX_BYTES=$((50 * 1024 * 1024))
           if [ "$SIZE_BYTES" -gt "$MAX_BYTES" ]; then
-            echo "APK exceeds 50 MB (orden 0.3.2): $SIZE_BYTES bytes"
+            echo "APK exceeds 50 MB (orden tecnica COMPLETA, punto 7.6): $SIZE_BYTES bytes"
             exit 1
           fi
           ls -lh "$APK"
@@ -202,7 +196,7 @@ jobs:
           python3 tests/build_report.py
           cat BUILD_REPORT.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload screenshots (orden técnica, punto 6)
+      - name: Upload screenshots (orden técnica COMPLETA, punto 5)
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -225,7 +219,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Upload APK (orden técnica, punto 6)
+      - name: Upload APK (orden técnica COMPLETA, punto 5)
         uses: actions/upload-artifact@v4
         with:
           name: apk-build-${{ github.run_number }}
@@ -233,10 +227,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Write summary links (orden técnica, punto 6)
+      - name: Write summary links (orden técnica COMPLETA, punto 5)
         if: always()
         run: |
-          echo "## Build ${{ github.run_number }}" >> $GITHUB_STEP_SUMMARY
+          echo "## Build ${{ github.run_number }} — Valle Abierto (primera persona)" >> $GITHUB_STEP_SUMMARY
           echo "- Run: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" >> $GITHUB_STEP_SUMMARY
           echo "- Artifacts: screenshots-build-${{ github.run_number }}, apk-build-${{ github.run_number }}, project-build-report-${{ github.run_number }}" >> $GITHUB_STEP_SUMMARY
           echo "- Instalación: descargar apk-build-${{ github.run_number }} e instalar el .apk en el teléfono (Fase 2 solo se cierra con confirmación en el teléfono)." >> $GITHUB_STEP_SUMMARY

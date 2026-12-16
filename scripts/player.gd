@@ -1,66 +1,114 @@
-# Personaje humanoide animado con controles táctiles (orden técnica, punto 3).
+# Primera persona con viewmodel de brazos (orden tecnica COMPLETA, punto 2-3).
 # CharacterBody3D + GLB real (KayKit "Knight", CC0, textura embebida y
-# animaciones Idle/Walking_A/Running_A/Jump) + cámara en tercera persona con
-# SpringArm3D. CesiumMan se retiró en la orden 0.3.2: su GLB binario upstream
-# trae un atlas de logotipo en vez de textura y solo trae "walk".
+# animaciones incluidas Idle/Walking_A/Running_A/Jump) como viewmodel: se
+# ocultan cabeza/casco/capa/armas del GLB y quedan los dos brazos, el torso y
+# las piernas dentro del frustum (animaciones pregrabadas del GLB, no
+# procedurales). La UNICA Camera3D con current=true es la del jugador:
+# altura de ojos 1.65 m, fov 75, near 0.05, far 500 (punto 2).
 #
-# Input táctil desde TouchControls (joystick virtual + arrastre de cámara):
-# el joystick escribe player.input_dir; _physics_process mueve el cuerpo y
-# rota hacia la dirección de cámara. Registra PLAYER_POS cada 1 s para la
-# prueba headless de movimiento (orden 0.3.2, prioridad 1).
+# Audio de pasos sincronizado al estado de movimiento (punto 4):
+# caminar -> WalkStepPlayer (walk_step.ogg), correr -> RunStepPlayer
+# (run_step.ogg), reposo -> silencio; cada paso registra AUDIO_STEP=walk|run.
+#
+# Input tactil desde TouchControls: el joystick escribe player.input_dir;
+# _physics_process mueve el cuerpo y rotation.y = camera_yaw mira hacia donde
+# mira la camara. Log PLAYER_POS cada 1 s (prueba headless de movimiento).
 extends CharacterBody3D
 
 @export var speed := 5.0
 @export var gravity := 9.8
 @export var jump_velocity := 4.5
-@export var look_sensitivity := 0.008
 @export var target_height := 1.8
+@export var eye_height := 1.65
+@export var look_sensitivity := 0.008
+
 var input_dir := Vector2.ZERO
 var camera_yaw := 0.0
-# Pitch negativo: el SpringArm se inclina hacia ARRIBA detrás del personaje y
-# la cámara queda por encima mirando abajo (pitch positivo hundía el brazo en
-# el terreno y colapsaba la cámara contra el personaje, auditado en #67).
-var camera_pitch := -0.28
-@onready var cam_rig: Node3D = $CameraRig
-@onready var spring_arm: SpringArm3D = $CameraRig/SpringArm3D
-@onready var camera: Camera3D = $CameraRig/SpringArm3D/Camera3D
+var camera_pitch := 0.0
+
+const PITCH_MIN := -0.436  # -25 grados
+const PITCH_MAX := 0.959   # 55 grados
+const WALK_STEP_INTERVAL := 0.5
+const RUN_STEP_INTERVAL := 0.34
+# Partes del GLB que se ocultan para el viewmodel en primera persona: la camara
+# (y = 1.65 m) sale por la cabeza; las armas/escudos/capa tapan los brazos.
+# Se conservan Knight_ArmLeft/Right, Knight_Body y Knight_LegLeft/Right.
+const HIDDEN_PARTS := [
+        "Knight_Head", "Knight_Helmet", "Knight_Cape",
+        "1H_Sword", "1H_Sword_Offhand", "2H_Sword",
+        "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield",
+]
+const KEPT_PARTS := ["Knight_ArmLeft", "Knight_ArmRight", "Knight_Body",
+                     "Knight_LegLeft", "Knight_LegRight"]
+
+@onready var camera: Camera3D = $CameraRig/Pitch/Camera3D
+@onready var pitch_node: Node3D = $CameraRig/Pitch
+@onready var walk_steps: AudioStreamPlayer = $WalkStepPlayer
+@onready var run_steps: AudioStreamPlayer = $RunStepPlayer
+
 var _animation_player: AnimationPlayer
 var _idle_anim := ""
 var _walk_anim := ""
 var _run_anim := ""
 var _pos_log_timer := 0.0
 var _last_anim := ""
-
-const PITCH_MIN := -0.436  # -25 grados
-const PITCH_MAX := 0.959   # 55 grados
+var _step_timer := 0.0
+var _hidden_count := 0
 
 
 func _ready() -> void:
-        # Controles táctiles (CanvasLayer): joystick, botón de salto y HUD FPS.
+        # Controles tactiles (CanvasLayer): joystick, boton de salto.
         var touch_controls := preload("res://scripts/touch_controls.gd").new()
         touch_controls.name = "TouchControls"
         touch_controls.player = self
         add_child(touch_controls)
         _setup_visual()
         _setup_animation()
-        cam_rig.rotation.y = camera_yaw
-        spring_arm.rotation.x = camera_pitch
-        # La cámara del mundo queda como actual para las capturas amplias; esta
-        # cámara solo toma el control en la vista del jugador.
-        camera.current = false
+        pitch_node.rotation.x = camera_pitch
+        rotation.y = camera_yaw
+        # Orden tecnica COMPLETA punto 2: la camara del jugador es la UNICA
+        # current al iniciar (sin vista aerea como camara principal).
+        camera.current = true
+        print("FP_CAMERA first_person=true eye_height=%.2f fov=%.0f near=%.2f far=%.0f" % [
+                eye_height, camera.fov, camera.near, camera.far])
+        print("ARMS_VIEWMODEL active=true hidden_parts=%d kept=%s" % [
+                _hidden_count, ", ".join(KEPT_PARTS)])
+        var walk_ok := walk_steps.stream != null
+        var run_ok := run_steps.stream != null
+        print("AUDIO_SETUP walk_stream=%s run_stream=%s" % [
+                "ok" if walk_ok else "missing", "ok" if run_ok else "missing"])
 
 
 func _setup_visual() -> void:
-        # Normaliza la altura del GLB a ~1.8 m sin importar la escala original
-        # (orden 0.3.2: "Escalar CesiumMan a ~1.8 m" — aplicado al Knight).
-        var visual := $Visual
+        # Normaliza la altura del GLB a ~1.8 m y oculta las partes que tapan la
+        # vista en primera persona (cabeza/casco/capa/armas).
+        var visual := $ArmsViewmodel
         var height := _measure_height(visual)
         var applied := 1.0
         if height > 0.1:
                 applied = target_height / height
                 visual.scale = Vector3(applied, applied, applied)
+        _hidden_count = 0
+        for mesh in _collect_meshes(visual):
+                for part in HIDDEN_PARTS:
+                        if String(mesh.name).begins_with(part):
+                                mesh.visible = false
+                                _hidden_count += 1
+                                break
         print("PLAYER_MODEL native_height=%.2f scale=%.2f target=%.1f" % [
                 height, applied, target_height])
+
+
+func _collect_meshes(node: Node) -> Array[MeshInstance3D]:
+        var found: Array[MeshInstance3D] = []
+        var stack: Array = [node]
+        while not stack.is_empty():
+                var current: Node = stack.pop_back()
+                if current is MeshInstance3D:
+                        found.append(current)
+                for child in current.get_children():
+                        stack.append(child)
+        return found
 
 
 func _measure_height(node: Node3D) -> float:
@@ -105,7 +153,7 @@ func _setup_animation() -> void:
                         _walk_anim = anim_name
                 elif _run_anim == "" and (lower.begins_with("run") or lower.begins_with("jog")):
                         _run_anim = anim_name
-        # Fallback genérico si el GLB trae otros nombres.
+        # Fallback generico si el GLB trae otros nombres.
         if names.is_empty():
                 return
         if _idle_anim == "":
@@ -132,25 +180,26 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
 func _physics_process(delta: float) -> void:
         if not is_on_floor():
                 velocity.y -= gravity * delta
-        # input_dir (del joystick) en espacio local; el cuerpo mira hacia la
-        # cámara (rotation.y = camera_yaw). El joystick empujado hacia ARRIBA
-        # produce input_dir.y = +1 (TouchControls niega la y de pantalla), y
-        # "adelante" del personaje es -Z local: se niega de nuevo aquí para
-        # que empujar arriba camine hacia donde mira la cámara.
+        # input_dir (del joystick) en espacio local; el cuerpo mira hacia donde
+        # mira la camara (rotation.y = camera_yaw). El joystick empujado hacia
+        # ARRIBA produce input_dir.y = +1 y "adelante" del personaje es -Z
+        # local: se niega aqui para caminar hacia la vista.
         var dir := (transform.basis * Vector3(input_dir.x, 0.0, -input_dir.y)).normalized()
         velocity.x = dir.x * speed
         velocity.z = dir.z * speed
         move_and_slide()
         rotation.y = camera_yaw
         _update_animation()
-        # Log de posición cada 1 s (orden 0.3.2, prioridad 1): lo consume la
-        # prueba headless de movimiento y el build_report.
+        _update_steps(delta)
+        # Log de posicion cada 1 s: lo consumen la prueba headless de movimiento
+        # y el build_report (orden tecnica COMPLETA, punto 6).
         _pos_log_timer += delta
         if _pos_log_timer >= 1.0:
                 _pos_log_timer = 0.0
-                print("PLAYER_POS x=%.2f y=%.2f z=%.2f speed=%.2f anim=%s" % [
+                print("PLAYER_POS x=%.2f y=%.2f z=%.2f speed=%.2f on_floor=%s anim=%s" % [
                         global_position.x, global_position.y, global_position.z,
-                        Vector2(velocity.x, velocity.z).length(), _last_anim])
+                        Vector2(velocity.x, velocity.z).length(),
+                        "true" if is_on_floor() else "false", _last_anim])
 
 
 func _update_animation() -> void:
@@ -167,13 +216,38 @@ func _update_animation() -> void:
         _animation_player.play(desired)
 
 
+func _update_steps(delta: float) -> void:
+        # Pasos sincronizados al estado de movimiento (punto 4): caminar ->
+        # walk_step, correr -> run_step, reposo -> silencio.
+        var hspeed := Vector2(velocity.x, velocity.z).length()
+        var moving := is_on_floor() and hspeed > 0.5 and input_dir.length() > 0.05
+        if not moving:
+                _step_timer = 0.0
+                return
+        var running := input_dir.length() >= 0.8
+        _step_timer += delta
+        var interval := RUN_STEP_INTERVAL if running else WALK_STEP_INTERVAL
+        if _step_timer < interval:
+                return
+        _step_timer = 0.0
+        if running:
+                run_steps.play()
+                print("AUDIO_STEP=run speed=%.2f" % hspeed)
+        else:
+                walk_steps.play()
+                print("AUDIO_STEP=walk speed=%.2f" % hspeed)
+
+
 func jump() -> void:
         if is_on_floor():
                 velocity.y = jump_velocity
 
 
 func add_camera_rotation(yaw_delta: float, pitch_delta: float) -> void:
-        camera_yaw += yaw_delta
-        camera_pitch = clampf(camera_pitch + pitch_delta, PITCH_MIN, PITCH_MAX)
-        cam_rig.rotation.y = camera_yaw
-        spring_arm.rotation.x = camera_pitch
+        # Arrastre derecho: girar la vista. Deslizar a la DERECHA gira a la
+        # derecha (rotation.y -= dx) y deslizar hacia ARRIBA mira arriba
+        # (rotation.x -= dy); Godot rota antihorario con angulos positivos.
+        camera_yaw = wrapf(camera_yaw - yaw_delta, -PI, PI)
+        camera_pitch = clampf(camera_pitch - pitch_delta, PITCH_MIN, PITCH_MAX)
+        rotation.y = camera_yaw
+        pitch_node.rotation.x = camera_pitch

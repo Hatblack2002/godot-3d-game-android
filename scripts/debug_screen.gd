@@ -1,5 +1,5 @@
 extends Control
-const BUILD_VERSION := "0.4.2"
+const BUILD_VERSION := "0.5.0"
 var diagnostics_label: Label
 var _fps_samples: Array = []  # [tiempo, fps]
 
@@ -21,7 +21,7 @@ func _ready() -> void:
         layout.add_theme_constant_override("separation", 5)
         panel.add_child(layout)
         var heading := Label.new()
-        heading.text = "ANDROID 3D GAME  /  FASE 2"
+        heading.text = "VALLE ABIERTO  /  FASE 2"
         heading.add_theme_font_size_override("font_size", 17)
         heading.add_theme_color_override("font_color", Color(1.0, 0.58, 0.18))
         layout.add_child(heading)
@@ -54,5 +54,8 @@ func _moving_average_fps() -> float:
 func _update_diagnostics() -> void:
         if diagnostics_label == null:
                 return
-        var memory_mb := float(Performance.get_monitor(Performance.MEMORY_STATIC)) / 1048576.0
+        # Memoria REAL (orden tecnica COMPLETA, punto 5): OS.get_static_memory_usage()
+        # corrige el MEM: 0.0 MB (Performance.MEMORY_STATIC reporta 0 en el
+        # build exportado de Android).
+        var memory_mb := float(OS.get_static_memory_usage()) / 1048576.0
         diagnostics_label.text = "FPS: %d   MEDIA 5s: %.0f   MEM: %.1f MB\nBUILD: %s   TERRENO: 400 x 400 m" % [Engine.get_frames_per_second(), _moving_average_fps(), memory_mb, BUILD_VERSION]

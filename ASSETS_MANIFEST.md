@@ -1,18 +1,213 @@
+# ASSETS_MANIFEST — activos reales del juego (orden tecnica COMPLETA)
 
-## Vegetación y personaje GLB (descarga CI — orden técnica del propietario)
+Regla: cada activo versionado en el repositorio lista su URL exacta de
+origen, licencia y el SHA256 del archivo que usa el juego. El workflow NO
+usa actions/cache para GLB, audio ni texturas: en cada build vuelve a
+descargar las URLs oficiales y FALLA si el SHA256 de un activo versionado
+no coincide con este manifiesto.
 
-GLB reales descargados en cada build de Actions (sin primitivas). Superficies renombradas a trunk*/foliage* para el viento por copa; mapa ARM reempaquetado a la convención del PLAN (R=roughness, G=AO); texturas embebidas reescaladas a 512 px (orden APK <= 50 MB y textura 512 en árboles).
+## Terreno — ambientCG (CC0 1.0)
 
-| ID | Tipo | URL exacta | Licencia | Triángulos | Materiales | SHA256 | Archivo |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| CommonTree_5 | tree | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/CommonTre | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 2848 | trunk, foliage | a4eb5368663ea44d4c607dd7f1ca5502104e288bfdb331a39f923b43caff2281 | assets/vegetation/tree_a.glb |
-| Pine_5 | tree | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Pine_5.gl | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 1646 | trunk, foliage | 2de03a32d618472785d919a9412e27a2353018e4357628f139dad03ab7cec6b7 | assets/vegetation/tree_b.glb |
-| Bush_Common | shrub | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Bush_Comm | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 900 | foliage | ecd5d22e881f749e14c48e289b7519acc915488c81fdef1e323b2cb8b9924eee | assets/vegetation/shrub_a.glb |
-| Bush_Common_Flowers | shrub | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Bush_Comm | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 1368 | foliage, foliage_2 | 411c32ef31ef506b7450ee98fa1ce0769f02cbbcfa731c4cde9efffa82f2943a | assets/vegetation/shrub_b.glb |
-| Rock_Medium_1 | rock | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Rock_Medi | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 342 | rock | 25fc423ac3e06cb6e3e4fc253e6415a954c6f766549d72c1ac7428cdb50806d3 | assets/vegetation/rock_a.glb |
-| Rock_Medium_2 | rock | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Rock_Medi | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 244 | rock | 492f303932f79639c264cde5dbb7e4cace2966768eb0c1d287b1df75a1e55090 | assets/vegetation/rock_b.glb |
-| Rock_Medium_3 | rock | https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Rock_Medi | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 522 | rock | 2f33f323125369b0ad76f32c7a9bfee9e4b1deb8df70c3d79e1bbf109a6f637e | assets/vegetation/rock_c.glb |
-| KayKit_Knight | character | https://raw.githubusercontent.com/DarkRewar/SurvivorsStarterKit/main/addons/kaykit_characters/Knight.glb | CC0 1.0 Universal — https://creativecommons.org/publicdomain | 6952 | knight_texture | 69c470cf63e3bdefa690d2092841130dae9125c5a26fe20ffb529443f54c8055 | assets/character/character.glb |
+Mapas 1K NO commiteados: se descargan del ZIP oficial de ambientCG en CADA
+build (sin actions/cache) y se verifica integridad (existencia, dimension
+1K, JPEG valido; SHA informativo en el log del build). El mapa Color se
+extrae verbatim del ZIP; el mapa ORM se empaqueta con Pillow fijado
+(Pillow==11.3.0): R=roughness, G=AO, B=255. La puerta dura de SHA256 del
+manifiesto aplica a los activos versionados mas abajo.
 
-Presupuestos (orden 0.3.2): árbol <= 3000 tris con copa sólida, arbusto <= 2000 tris, roca <= 1500 tris (simplificados con gltf-transform simplify cuando la fuente los excede). Texturas GLB a 512 px. Personaje: KayKit Knight CC0 con textura y animaciones Idle/Walking_A/Running_A/Jump_Start/Jump_Land.
+- File: assets/ambientcg/Grass001/Grass001_Color.jpg
+- ID: Grass001 Color
+- URL: https://ambientcg.com/get?file=Grass001_1K-JPG.zip
+- Page: https://ambientcg.com/view?id=Grass001
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+- Note: mapa _Color.jpg 1K extraido verbatim del ZIP oficial (sin SHA de repo)
+
+- File: assets/ambientcg/Grass001/Grass001_ORM.jpg
+- ID: Grass001 ORM
+- URL: https://ambientcg.com/get?file=Grass001_1K-JPG.zip
+- Page: https://ambientcg.com/view?id=Grass001
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+- Note: ORM empaquetado en CI con Pillow fijado (sin SHA de repo)
+
+- File: assets/ambientcg/Ground048/Ground048_Color.jpg
+- ID: Ground048 Color
+- URL: https://ambientcg.com/get?file=Ground048_1K-JPG.zip
+- Page: https://ambientcg.com/view?id=Ground048
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+- Note: mapa _Color.jpg 1K extraido verbatim del ZIP oficial (sin SHA de repo)
+
+- File: assets/ambientcg/Ground048/Ground048_ORM.jpg
+- ID: Ground048 ORM
+- URL: https://ambientcg.com/get?file=Ground048_1K-JPG.zip
+- Page: https://ambientcg.com/view?id=Ground048
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+- Note: ORM empaquetado en CI con Pillow fijado (sin SHA de repo)
+
+- File: assets/ambientcg/Rock063/Rock063_Color.jpg
+- ID: Rock063 Color
+- URL: https://ambientcg.com/get?file=Rock063_1K-JPG.zip
+- Page: https://ambientcg.com/view?id=Rock063
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+- Note: mapa _Color.jpg 1K extraido verbatim del ZIP oficial (sin SHA de repo)
+
+- File: assets/ambientcg/Rock063/Rock063_ORM.jpg
+- ID: Rock063 ORM
+- URL: https://ambientcg.com/get?file=Rock063_1K-JPG.zip
+- Page: https://ambientcg.com/view?id=Rock063
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+- Note: ORM empaquetado en CI con Pillow fijado (sin SHA de repo)
+
+- File: assets/ambientcg/Ground037/Ground037_Color.jpg
+- ID: Ground037 Color (ruido de detalle/macro del terreno)
+- URL: https://ambientcg.com/get?file=Ground037_1K-JPG.zip
+- Page: https://ambientcg.com/view?id=Ground037
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+- Note: mapa _Color.jpg 1K extraido verbatim del ZIP oficial (sin SHA de repo)
+
+- File: assets/ambientcg/Ground014/Ground014_Color.jpg
+- ID: Ground014 Color (ruido de detalle/macro del terreno)
+- URL: https://ambientcg.com/get?file=Ground014_1K-JPG.zip
+- Page: https://ambientcg.com/view?id=Ground014
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+- Note: mapa _Color.jpg 1K extraido verbatim del ZIP oficial (sin SHA de repo)
+
+## Vegetacion, personaje y audio (versionados en el repositorio — orden tecnica COMPLETA)
+
+Los archivos de esta seccion estan COMMITEADOS en el repositorio. En cada
+build el workflow ejecuta `rm -rf assets/vegetation assets/character
+assets/audio`, vuelve a descargar las URLs oficiales y regenera los
+archivos (gltf-transform 4.5.1 y Pillow fijados); falla si el SHA256 no
+coincide con este manifiesto. Sin actions/cache para GLB, audio ni texturas.
+
+- File: assets/vegetation/tree_a.glb
+- ID: CommonTree_5
+- URL: https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/CommonTree_5.gltf
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ Quaternius 'Stylized Nature Mega Kit' (License.txt con SPDX CC0-1.0 en el espejo github.com/series-ai/jam-ready-assets)
+- Triangles: 2848
+- Materials: trunk, foliage
+- Height_m: 7.01
+- Procesado: GLB empaquetado + texturas embebidas 512 px + gltf-transform weld/simplify 4.5.1
+- SHA256: a4eb5368663ea44d4c607dd7f1ca5502104e288bfdb331a39f923b43caff2281
+
+- File: assets/vegetation/tree_b.glb
+- ID: Pine_5
+- URL: https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Pine_5.gltf
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ Quaternius 'Stylized Nature Mega Kit' (License.txt con SPDX CC0-1.0 en el espejo github.com/series-ai/jam-ready-assets)
+- Triangles: 1646
+- Materials: trunk, foliage
+- Height_m: 8.72
+- Procesado: GLB empaquetado + texturas embebidas 512 px + gltf-transform weld/simplify 4.5.1
+- SHA256: 2de03a32d618472785d919a9412e27a2353018e4357628f139dad03ab7cec6b7
+
+- File: assets/vegetation/shrub_a.glb
+- ID: Bush_Common
+- URL: https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Bush_Common.gltf
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ Quaternius 'Stylized Nature Mega Kit' (License.txt con SPDX CC0-1.0 en el espejo github.com/series-ai/jam-ready-assets)
+- Triangles: 900
+- Materials: foliage
+- Height_m: 1.58
+- Procesado: GLB empaquetado + texturas embebidas 512 px + gltf-transform weld/simplify 4.5.1
+- SHA256: ecd5d22e881f749e14c48e289b7519acc915488c81fdef1e323b2cb8b9924eee
+
+- File: assets/vegetation/shrub_b.glb
+- ID: Bush_Common_Flowers
+- URL: https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Bush_Common_Flowers.gltf
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ Quaternius 'Stylized Nature Mega Kit' (License.txt con SPDX CC0-1.0 en el espejo github.com/series-ai/jam-ready-assets)
+- Triangles: 1368
+- Materials: foliage, foliage_2
+- Height_m: 1.58
+- Procesado: GLB empaquetado + texturas embebidas 512 px + gltf-transform weld/simplify 4.5.1
+- SHA256: 411c32ef31ef506b7450ee98fa1ce0769f02cbbcfa731c4cde9efffa82f2943a
+
+- File: assets/vegetation/rock_a.glb
+- ID: Rock_Medium_1
+- URL: https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Rock_Medium_1.gltf
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ Quaternius 'Stylized Nature Mega Kit' (License.txt con SPDX CC0-1.0 en el espejo github.com/series-ai/jam-ready-assets)
+- Triangles: 342
+- Materials: rock
+- Height_m: 2.26
+- Procesado: GLB empaquetado + texturas embebidas 512 px + gltf-transform weld/simplify 4.5.1
+- SHA256: 25fc423ac3e06cb6e3e4fc253e6415a954c6f766549d72c1ac7428cdb50806d3
+
+- File: assets/vegetation/rock_b.glb
+- ID: Rock_Medium_2
+- URL: https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Rock_Medium_2.gltf
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ Quaternius 'Stylized Nature Mega Kit' (License.txt con SPDX CC0-1.0 en el espejo github.com/series-ai/jam-ready-assets)
+- Triangles: 244
+- Materials: rock
+- Height_m: 1.9
+- Procesado: GLB empaquetado + texturas embebidas 512 px + gltf-transform weld/simplify 4.5.1
+- SHA256: 492f303932f79639c264cde5dbb7e4cace2966768eb0c1d287b1df75a1e55090
+
+- File: assets/vegetation/rock_c.glb
+- ID: Rock_Medium_3
+- URL: https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Rock_Medium_3.gltf
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ Quaternius 'Stylized Nature Mega Kit' (License.txt con SPDX CC0-1.0 en el espejo github.com/series-ai/jam-ready-assets)
+- Triangles: 522
+- Materials: rock
+- Height_m: 2.32
+- Procesado: GLB empaquetado + texturas embebidas 512 px + gltf-transform weld/simplify 4.5.1
+- SHA256: 2f33f323125369b0ad76f32c7a9bfee9e4b1deb8df70c3d79e1bbf109a6f637e
+
+- File: assets/character/character.glb
+- ID: KayKit_Knight
+- URL: https://raw.githubusercontent.com/DarkRewar/SurvivorsStarterKit/main/addons/kaykit_characters/Knight.glb
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ KayKit 'Character Pack Adventurers' by Kay Lousberg, espejo: github.com/DarkRewar/SurvivorsStarterKit LICENSE-KayKit
+- Triangles: 6952
+- Materials: knight_texture
+- Animations: Idle, Jump_Land, Jump_Start, Running_A, Walking_A
+- Procesado: poda de animaciones + gltf-transform prune 4.5.1 + texturas embebidas 512 px
+- SHA256: 69c470cf63e3bdefa690d2092841130dae9125c5a26fe20ffb529443f54c8055
+
+- File: assets/audio/walk_step.ogg
+- ID: walk_step
+- Source: https://opengameart.org/content/footsteps-0
+- URL: https://opengameart.org/sites/default/files/01-footstep.ogg
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ OpenGameArt 'Footsteps' de GboxMikeFozzy (https://opengameart.org/content/footsteps-0)
+- Format: Ogg Vorbis mono 48 kHz, 0.154 s
+- Procesado: descarga verbatim sin conversion
+- SHA256: 33c9bef5e8aeb1069455699a34a0c5e1ef1787fd3f61594b0859d7e6bb9f9dec
+
+- File: assets/audio/run_step.ogg
+- ID: run_step
+- Source: https://opengameart.org/content/footsteps-0
+- URL: https://opengameart.org/sites/default/files/03-footstep.ogg
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ OpenGameArt 'Footsteps' de GboxMikeFozzy (https://opengameart.org/content/footsteps-0)
+- Format: Ogg Vorbis mono 48 kHz, 0.317 s
+- Procesado: descarga verbatim sin conversion
+- SHA256: 9817cc93897ed1de5da87675b26be4196bfda3daa6f1de9dc4398a68d250cdb9
+## Interfaz propia — identidad del juego (versionada, punto 1)
+
+Icono y splash propios del repositorio (sin logo de Godot). Generados con PIL
+para este proyecto; el workflow los verifica (existencia + SHA256) en cada build.
+
+- File: assets/ui/icon.png
+- ID: ui-icon-512
+- License: arte propio del repositorio (Valle Abierto), sin terceros
+- Dimensions: 512x512
+- SHA256: e09a0b6f30537642fda860073db31d46663d546aadb8677b1c67e7adbfe51e51
+
+- File: assets/ui/splash.png
+- ID: ui-splash-1920
+- License: arte propio del repositorio (Valle Abierto), sin terceros
+- Dimensions: 1920x1080
+- SHA256: 0cb444e54f3b60e076ea670819dda12878f6ada2ebfe8bc78227822375358882
+
+- File: assets/ui/icon_192.png
+- ID: ui-icon-192 (launcher_icons/main_192x192)
+- License: arte propio del repositorio (Valle Abierto), sin terceros
+- Dimensions: 192x192
+- SHA256: 7f51ed1e2a867817cc16e3a5fa0917705a9e54faaec55a809285cac0c3a74862
+
+- File: assets/ui/icon_432.png
+- ID: ui-icon-432 (launcher_icons/adaptive_fore_432x432)
+- License: arte propio del repositorio (Valle Abierto), sin terceros
+- Dimensions: 432x432
+- SHA256: b9247c1a8629351290307d358ce741e992fa4e122fd714343e3e8ced5a159794
+
+- File: assets/ui/icon_back_432.png
+- ID: ui-icon-back-432 (launcher_icons/adaptive_back_432x432)
+- License: arte propio del repositorio (Valle Abierto), sin terceros
+- Dimensions: 432x432
+- SHA256: dc984fdc120496c82684714eefe19d2aca851cbafea6399baefdcb7f685a26ee
 

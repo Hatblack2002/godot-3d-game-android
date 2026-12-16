@@ -230,6 +230,93 @@ de defectos. Se aplicaron estos cambios:
 6. Fase 2 sigue ABIERTA hasta la confirmación en el teléfono: personaje
    visible, movimiento táctil funcional, APK <= 50 MB, FPS reales >= 30.
 
+### Orden técnica COMPLETA (2026-12-16, build #70+) — primera persona e identidad propia
+
+El propietario emitió una orden técnica COMPLETA que cambia el enfoque de la
+fase y endurece la trazabilidad de activos. Cambios aplicados:
+
+0. **Activos reales versionados en el repositorio (sin cache):**
+   - `assets/vegetation/` (7 GLB), `assets/character/character.glb`,
+     `assets/audio/walk_step.ogg` + `run_step.ogg`, `assets/ui/icon.png` +
+     `splash.png` + launcher icons están COMMITEADOS.
+   - El workflow ejecuta en cada build `rm -rf assets/vegetation assets/character
+     assets/audio`, re-descarga las URLs oficiales y regenera los archivos;
+     FALLA si el SHA256 no coincide con `ASSETS_MANIFEST.md` (verificación en
+     `tools/download_vegetation.py`). Sin cache de GitHub para GLB/audio/texturas.
+   - Determinismo byte a byte: gltf-transform FIJADO a 4.5.1 y Pillow FIJADO a
+     11.3.0 en CI (`pip3 install --user Pillow==11.3.0`). Verificado en sandbox:
+     dos regeneraciones consecutivas producen el mismo SHA256 (VERIFY_ASSETS OK).
+   - `ASSETS_MANIFEST.md`: ID, URL exacta (completa, sin recortar), licencia,
+     SHA256, triángulos, texturas, animaciones y tamaño. El mapa Color de
+     ambientCG ahora se extrae VERBATIM del ZIP oficial; el ORM se empaqueta con
+     Pillow fijado. La puerta dura de SHA256 aplica a los activos versionados;
+     las texturas de terreno (no versionadas) se verifican por integridad
+     (existencia, 1K, JPEG válido + SHA informativo en el log) en cada build.
+   - Audio: OpenGameArt "Footsteps" de GboxMikeFozzy (CC0), archivos OGG
+     individuales descargados verbatim.
+   - `validate_assets.py` falla si falta un activo versionado, si el SHA no
+     coincide, si el personaje no trae textura real embebida (>= 256 px), si
+     faltan animaciones idle/walk/run, si falta un audio de pasos, o si un
+     árbol/roca no tiene superficies separadas o excede el presupuesto
+     (árbol <= 3000, arbusto <= 2000, roca <= 1500; personaje <= 20000).
+1. **Identidad propia (sin logo de Godot):** `project.godot` con
+   `boot_splash/show_image=false`, `boot_splash/bg_color=Color(0.05,0.08,0.12,1)`,
+   `config/icon="res://assets/ui/icon.png"`; icono 512×512 y splash 1920×1080
+   generados para el proyecto ("Valle Abierto"); launcher icons en el export
+   preset; `icon.svg` eliminado. `validate_assets.py` comprueba todo.
+2. **Cámara obligatoria en PRIMERA PERSONA:** la única Camera3D con
+   `current=true` al iniciar es la del jugador (CameraRig y=1.65 → Pitch →
+   Camera3D fov=75, near=0.05, far=500). La cámara cenital pasó a
+   `DiagnosticAerial` con `current=false` y solo produce
+   `diagnostic-aerial.png` (nunca `principal.png`). `principal.png` es primera
+   persona corriendo con los dos brazos visibles.
+3. **Personaje real como viewmodel de brazos:** KayKit "Knight" (CC0, GLB con
+   textura 512 embebida y animaciones incluidas Idle/Walking_A/Running_A/
+   Jump_Start/Jump_Land; 6952 tris). El nodo `ArmsViewmodel` contiene el GLB
+   completo normalizado a 1.8 m con Knight_Head/Knight_Helmet/Knight_Cape y
+   armas/escudos ocultos: se ven los dos brazos, el torso y las piernas con
+   animaciones pregrabadas (nada procedural). El CharacterBody3D conserva la
+   cápsula (r=0.35, h=1.7) para colisión y movimiento.
+4. **Pasos de caminar y correr:** `WalkStepPlayer`/`RunStepPlayer`
+   (AudioStreamPlayer con streams asignados en Player.tscn) sincronizados al
+   estado de movimiento (caminar → walk_step, correr → run_step, reposo →
+   silencio); cada paso registra `AUDIO_STEP=walk|run` en el log.
+5. **Controles táctiles y HUD:** joystick izquierdo escribe `player.input_dir`
+   (arriba = adelante), arrastre derecho gira la vista (estándar FPS: derecha =
+   mirar derecha, arriba = mirar arriba), botón SALTAR. HUD: FPS real, media
+   móvil de 5 s y memoria REAL con `OS.get_static_memory_usage()` (corrige el
+   `MEM: 0.0 MB`); título del HUD "VALLE ABIERTO / FASE 2".
+6. **Pruebas automáticas obligatorias (rompen el build):**
+   - `validate_assets.py`: repo, SHA, licencias, texturas, animaciones incluidas,
+     audios, splash/icono propios, workflow sin cache.
+   - `validate_scene.py` + `scene_probe.gd`: cámara primera persona activa, sin
+     cámara aérea current, ArmsViewmodel con mallas, AnimationPlayer con
+     idle/walk/run, AudioStreamPlayer de pasos con stream, HUD con memoria real.
+   - `validate_movement.py` + `movement_probe.gd`: input simulado headless,
+     desplazamiento > 2 m y on_floor=true; registra PLAYER_POS (cada 1 s).
+   - `validate_capture_quality.py`: principal.png primera persona con brazos
+     (ARMS_PIXELS >= 2% de armadura/piel en la franja inferior-centra +
+     `ARMS_FRUSTUM` por huesos del esqueleto), rechazo de vista aérea (cielo
+     superior y banda del horizonte), move-seq-1/2 con posiciones distintas y
+     brazos en movimiento, `AUDIO_STEP=walk/run` en capture.log, neón <= 2%,
+     tres clases >= 5%, sin banda gris, horizonte fundido.
+   - El reporte del agente no declara VERDE si principal.png no es primera
+     persona con brazos visibles y audio activo.
+7. **Capturas:** 8 en total — `principal.png` (primera persona corriendo),
+   `move-seq-1/2.png` (primera persona, distancias distintas), y diagnósticos
+   con la cámara aérea (`diagnostic-aerial.png`, `closeup-main-scene.png`,
+   `vegetation-main-scene.png`, `wind_t0/wind_t1.png`). Artifacts de Actions
+   `screenshots-build-N` y `apk-build-N` (`if-no-files-found: error`, 14 días).
+8. **APK <= 50 MB:** gate duro mantenido (50 * 1024 * 1024 bytes); los GLB
+   versionados suman ~2 MB y el audio 24 KB, sin impacto frente al build #68.
+9. **Cierre de Fase 2 (orden técnica COMPLETA, punto 7):** no se cierra hasta
+   que (1) la captura principal sea primera persona con brazos visibles al
+   correr, (2) el personaje real tenga textura y animaciones incluidas,
+   (3) se escuchen pasos al caminar y correr, (4) los assets estén commiteados
+   y el build no dependa de cache, (5) no aparezca el logo de Godot y haya
+   icono/splash propios, (6) el APK pese <= 50 MB. La confirmación de FPS >= 30
+   en el teléfono sigue siendo requisito del propietario (xvfb no cuenta).
+
 ## 6. Fases posteriores (no iniciar antes de cerrar Fase 2)
 
 - **Fase 3:** ~~personaje humanoide, movimiento y cámara táctil~~ ADELANTADA a Fase 2 por orden del propietario (CesiumMan + Player.tscn + TouchControls ya integrados); queda pendiente aquí el refinado (run/idle con más clips, zoom).

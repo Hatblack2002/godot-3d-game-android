@@ -12,7 +12,9 @@ BUILD_REPORT.md
 __pycache__/
 *.pyc
 
-# Assets descargados en CI (texturas ambientCG, GLB vegetación/personaje)
-assets/
+# Orden técnica COMPLETA: los activos reales del juego SE VERSIONAN en el repo
+# (assets/vegetation, assets/character, assets/audio, assets/ui). Solo las
+# texturas de terreno ambientCG se regeneran en CI en cada build (sin cache).
+assets/ambientcg/
 scene-probe.log
 movement-test.log

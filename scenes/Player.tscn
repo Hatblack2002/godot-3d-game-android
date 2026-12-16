@@ -1,7 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1"]
 [ext_resource type="PackedScene" path="res://assets/character/character.glb" id="2"]
+[ext_resource type="AudioStream" path="res://assets/audio/walk_step.ogg" id="3"]
+[ext_resource type="AudioStream" path="res://assets/audio/run_step.ogg" id="4"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
 radius = 0.35
@@ -16,19 +18,25 @@ script = ExtResource("1")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
 shape = SubResource("CapsuleShape3D_1")
 
-[node name="Visual" type="Node3D" parent="."]
+[node name="ArmsViewmodel" type="Node3D" parent="."]
 
-[node name="Character" parent="Visual" instance=ExtResource("2")]
+[node name="Character" parent="ArmsViewmodel" instance=ExtResource("2")]
 
 [node name="CameraRig" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.65, 0)
 
-[node name="SpringArm3D" type="SpringArm3D" parent="CameraRig"]
-spring_length = 4.5
-collision_mask = 1
-margin = 0.3
+[node name="Pitch" type="Node3D" parent="CameraRig"]
 
-[node name="Camera3D" type="Camera3D" parent="CameraRig/SpringArm3D"]
-fov = 65.0
+[node name="Camera3D" type="Camera3D" parent="CameraRig/Pitch"]
+current = true
+fov = 75.0
 near = 0.05
 far = 500.0
+
+[node name="WalkStepPlayer" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("3")
+volume_db = -4.0
+
+[node name="RunStepPlayer" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("4")
+volume_db = -4.0
