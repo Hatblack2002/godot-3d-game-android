@@ -56,6 +56,7 @@ var _vis_timer := 0.0
 var props_registry: Array = []
 var proto_shapes: Dictionary = {}       # proto -> {trunk_radius, trunk_height, convex_points, radius}
 var spawn_clearance_center := Vector3.ZERO
+var _rock_hulls: Dictionary = {}
 const SPAWN_CLEARANCE := 16.0
 
 
@@ -281,6 +282,18 @@ func _build_all_fields() -> void:
                 _build_field(field, prototype)
 
 
+func _load_rock_hulls() -> Dictionary:
+        # Hull convexo PRECALCULADO en CI (tools/download_vegetation.py, quickhull
+        # determinista) porque Geometry3D.convex_hull fue eliminada en Godot 4.8.
+        var path := "res://assets/vegetation/rock_hulls.json"
+        if not FileAccess.file_exists(path):
+                push_error("Falta assets/vegetation/rock_hulls.json (hulls de rocas)")
+                return {}
+        var text := FileAccess.get_file_as_string(path)
+        var data: Variant = JSON.parse_string(text)
+        return data if data is Dictionary else {}
+
+
 func _collect_proto_shapes(kind: String, proto_name: String, prototype: Dictionary) -> void:
         # Por prototipo: tronco (cilindro ajustado) para arboles y hull convexo
         # simplificado para rocas (orden 0.4 punto 1: NO una caja).
@@ -309,25 +322,26 @@ func _collect_proto_shapes(kind: String, proto_name: String, prototype: Dictiona
                         entry["trunk_radius"] = maxf(aabb.size.x, aabb.size.z) * 0.12
                         entry["trunk_height"] = aabb.size.y
         elif kind == "rock":
+                if _rock_hulls.is_empty():
+                        _rock_hulls = _load_rock_hulls()
+                var hull_data: Dictionary = _rock_hulls.get(proto_name, {})
+                var raw_points: Array = hull_data.get("points", [])
+                if raw_points.is_empty():
+                        push_error("rock_hulls.json sin hull para " + proto_name)
+                        return
+                # Los puntos del JSON estan normalizados a altura 1.0; se escalan con
+                # la altura del prototipo fusionado (el mismo aabb del GLB en el juego).
+                var scale_factor: float = aabb.size.y
                 var points := PackedVector3Array()
-                var stride := 1
-                for s in range(mesh.get_surface_count()):
-                        var arrays := mesh.surface_get_arrays(s)
-                        var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-                        if verts.size() > 60:
-                                stride = int(verts.size() / 60.0) + 1
-                        var i := 0
-                        while i < verts.size():
-                                points.append(verts[i])
-                                i += stride
-                var hull := Geometry3D.convex_hull(points)
-                entry["convex_points"] = hull
-                # Radio REAL del hull (umbral exacto para la prueba de
-                # colisiones): distancia horizontal maxima de los puntos.
-                var hull_radius := 0.0
-                for p in hull:
-                        hull_radius = maxf(hull_radius, sqrt(p.x * p.x + p.z * p.z))
-                entry["hull_radius"] = hull_radius
+                for v in raw_points:
+                        var arr: Array = v
+                        points.append(Vector3(
+                                        float(arr[0]) * scale_factor,
+                                        float(arr[1]) * scale_factor,
+                                        float(arr[2]) * scale_factor))
+                entry["convex_points"] = points
+                # Radio REAL del hull (umbral exacto para la prueba de colisiones).
+                entry["hull_radius"] = float(hull_data.get("radius", 0.0)) * scale_factor
         proto_shapes[proto_name] = entry
 
 

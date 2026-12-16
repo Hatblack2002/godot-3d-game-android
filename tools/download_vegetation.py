@@ -42,6 +42,7 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import re
 import ssl
 import struct
@@ -227,6 +228,98 @@ def model_height(gltf: dict) -> float:
 
 def material_names(gltf: dict) -> list[str]:
     return [m.get("name", f"mat_{i}") for i, m in enumerate(gltf.get("materials", []))]
+
+
+# ------------------------------------------------ hull convexo (orden 0.4)
+# Geometry3D.convex_hull() fue ELIMINADA en Godot 4.8, asi que el hull convexo
+# de las rocas (colision "forma convexa simplificada de su malla", NO una caja)
+# se precalcula aqui con scipy.spatial.ConvexHull (Qhull, version FIJADA en CI
+# para determinismo) y se versiona en assets/vegetation/rock_hulls.json.
+# vegetation_field.gd lo lee directamente.
+
+def convex_hull_3d(points):
+    """Hull convexo 3D con scipy (Qhull). Devuelve los VERTICES del hull
+    (nube en posicion convexa) como lista de [x, y, z]."""
+    import numpy
+    from scipy.spatial import ConvexHull
+    uniq = []
+    seen = set()
+    for p in points:
+        key = (round(float(p[0]), 6), round(float(p[1]), 6), round(float(p[2]), 6))
+        if key not in seen:
+            seen.add(key)
+            uniq.append((float(p[0]), float(p[1]), float(p[2])))
+    if len(uniq) < 4:
+        return [list(p) for p in uniq]
+    array = numpy.array(uniq, dtype=numpy.float64)
+    hull = ConvexHull(array, qhull_options="Qt")
+    vertices = []
+    for index in sorted(hull.vertices):
+        v = array[index]
+        vertices.append([round(float(v[0]), 5), round(float(v[1]), 5), round(float(v[2]), 5)])
+    return vertices
+
+
+def glb_positions(gltf: dict, bin_data: bytes, cap: int = 400) -> list:
+    """Extrae hasta `cap` posiciones de la malla GLB (accessor POSITION
+    componentType 5126 FLOAT, byteStride respetado)."""
+    positions = []
+    buffers = gltf.get("buffers", [])
+    for mesh in gltf.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            acc_index = prim.get("attributes", {}).get("POSITION")
+            if acc_index is None:
+                continue
+            acc = gltf["accessors"][acc_index]
+            if acc.get("componentType") != 5126 or acc.get("type") != "VEC3":
+                continue
+            view = gltf["bufferViews"][acc["bufferView"]]
+            base = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            stride = view.get("byteStride") or 12
+            count = acc["count"]
+            step = max(1, count // cap)
+            for i in range(0, count, step):
+                offset = base + i * stride
+                x, y, z = struct.unpack_from("<fff", bin_data, offset)
+                positions.append((x, y, z))
+            if len(positions) >= cap * 3:
+                break
+    return positions
+
+
+def write_rock_hulls(rock_files: list) -> dict:
+    """Hull convexo por roca -> assets/vegetation/rock_hulls.json.
+
+    Los puntos se NORMALIZAN a altura 1.0 (divididos por la altura nativa del
+    GLB): en runtime vegetation_field los escala con la altura del prototipo
+    fusionado (aabb.size.y), de modo que el hull acompana la normalizacion de
+    altura que hace el juego con cada prototipo."""
+    hulls = {}
+    for file_name in rock_files:
+        path = VEG_DIR / file_name
+        gltf, bin_data = parse_glb(path.read_bytes())
+        native_height = model_height(gltf)
+        if native_height <= 0.01:
+            raise SystemExit(f"{file_name}: altura nativa invalida ({native_height})")
+        pts = glb_positions(gltf, bin_data, cap=400)
+        hull = convex_hull_3d(pts)
+        radius = 0.0
+        for v in hull:
+            radius = max(radius, math.sqrt(v[0] * v[0] + v[2] * v[2])) / native_height
+        normalized = [[round(v[0] / native_height, 5),
+                       round(v[1] / native_height, 5),
+                       round(v[2] / native_height, 5)] for v in hull]
+        hulls[file_name.replace(".glb", "")] = {
+            "native_height": round(native_height, 4),
+            "points": normalized,
+            "radius": round(radius, 5),
+        }
+        print(f"  {file_name}: hull de {len(hull)} vertices (radio normalizado "
+              f"{radius:.2f}) desde {len(pts)} muestras, altura nativa "
+              f"{native_height:.2f} m", flush=True)
+    out_path = VEG_DIR / "rock_hulls.json"
+    out_path.write_text(json.dumps(hulls, indent=1), encoding="utf-8")
+    return hulls
 
 
 def rename_materials(gltf: dict, kind: str) -> None:
@@ -717,6 +810,10 @@ def main() -> None:
     summaries.append(download_character())
     summaries.extend(download_step_audio())
     summaries.extend(download_water_audio())
+
+    # Hull convexo determinista de las rocas (Geometry3D.convex_hull fue
+    # eliminada en Godot 4.8): se precalcula y versiona en rock_hulls.json.
+    write_rock_hulls([a["out"] for a in ASSETS if a["kind"] == "rock"])
 
     write_stats(summaries)
 

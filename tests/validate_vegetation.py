@@ -80,7 +80,8 @@ field = read("scripts/vegetation_field.gd")
 for token in (
     "props_registry",
     "proto_shapes",
-    "Geometry3D.convex_hull",
+    "rock_hulls.json",
+    "hull_radius",
     "trunk_radius",
     "max_slope",
     "SECTOR_VIS_DIST",

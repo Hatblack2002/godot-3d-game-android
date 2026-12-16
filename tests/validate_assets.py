@@ -452,6 +452,18 @@ def main() -> None:
     terrain_gd = (ROOT / "scripts/terrain_world.gd").read_text()
     if "BORDER_WALL" not in terrain_gd:
         errors.append("terrain_world.gd sin muros invisibles BORDER_WALL (orden 0.4 punto 2)")
+    # Hull convexo de rocas precalculado (Geometry3D.convex_hull no existe en 4.8).
+    hulls_path = ROOT / "assets/vegetation/rock_hulls.json"
+    if not hulls_path.is_file():
+        errors.append("Falta assets/vegetation/rock_hulls.json (hull convexo de rocas)")
+    else:
+        hulls = json.loads(hulls_path.read_text())
+        for rock_id in ("rock_a", "rock_b", "rock_c"):
+            data = hulls.get(rock_id)
+            if not data or len(data.get("points", [])) < 8 or float(data.get("radius", 0)) <= 0:
+                errors.append(f"rock_hulls.json: hull invalido o ausente para {rock_id}")
+            else:
+                print(f"ROCK_HULL {rock_id} vertices={len(data['points'])} radius={data['radius']}")
 
     # ------------------------------------------------- identidad propia (punto 1)
     project_godot = (ROOT / "project.godot").read_text()
