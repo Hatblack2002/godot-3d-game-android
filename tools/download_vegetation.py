@@ -78,6 +78,19 @@ AUDIO_LICENSE = ("CC0 1.0 Universal — https://creativecommons.org/publicdomain
                  "OpenGameArt 'Footsteps' de GboxMikeFozzy "
                  "(https://opengameart.org/content/footsteps-0)")
 
+WATER_LICENSE = ("CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ "
+                 "OpenGameArt '40 CC0 water / splash / slime SFX' "
+                 "(https://opengameart.org/content/40-cc0-water-splash-slime-sfx)")
+
+# Orden 0.4 punto 2: sonido del estado NADAR (loop de agua CC0), extraido
+# VERBATIM del ZIP oficial de OpenGameArt (sin conversion).
+WATER_AUDIO = [
+    {"out": "swim_loop.ogg", "zip": "https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip",
+     "member": "loop_water_01.ogg",
+     "source": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+     "format": "Ogg Vorbis loop de agua, extraido verbatim del ZIP oficial"},
+]
+
 # Minimo exigido por el propietario: 2 arboles, 2 arbustos, 3 rocas.
 # Orden 0.3.2: arboles con copa solida cerrada y <= 3000 tris; textura 512 px.
 ASSETS = [
@@ -88,6 +101,11 @@ ASSETS = [
     {"slug": "Rock_Medium_1", "out": "rock_a.glb", "kind": "rock", "budget": 1500},
     {"slug": "Rock_Medium_2", "out": "rock_b.glb", "kind": "rock", "budget": 1500},
     {"slug": "Rock_Medium_3", "out": "rock_c.glb", "kind": "rock", "budget": 1500},
+    # Orden 0.4 punto 4: pasto 3D REAL (mallas con textura recortada, no color
+    # pintado). Del mismo pack Quaternius CC0 que los arboles: manojos de hierba
+    # con canal alfa para alpha scissor y viento en el shader.
+    {"slug": "Grass_Common_Tall", "out": "grass_a.glb", "kind": "grass", "budget": 500},
+    {"slug": "Grass_Wispy_Tall", "out": "grass_b.glb", "kind": "grass", "budget": 500},
 ]
 
 # Pasos de caminar y correr (orden tecnica COMPLETA, punto 4): dos archivos
@@ -391,6 +409,19 @@ def _summary_from_glb(asset: dict, gltf: dict, path: Path, url: str,
         has_foliage = any(n.startswith("foliage") for n in names)
         if not (has_trunk and has_foliage):
             raise SystemExit(f"{asset['slug']}: arbol sin separacion trunk/foliage: {names}")
+    if asset["kind"] == "grass":
+        has_foliage = any(n.startswith("foliage") for n in names)
+        if not has_foliage:
+            raise SystemExit(f"{asset['slug']}: pasto sin material foliage*: {names}")
+        alpha = False
+        for material in gltf.get("materials", []):
+            alpha_mode = (material.get("alphaMode") or "OPAQUE").upper()
+            if alpha_mode in ("MASK", "BLEND") or material.get("alphaCutoff"):
+                alpha = True
+        if not alpha:
+            # La textura tiene canal alfa (PNG); exigir modo de transparencia
+            # para que el recorte funcione en el shader de viento/pasto.
+            print(f"  {asset['slug']}: aviso sin alphaMode MASK/BLEND; el shader aplica alpha scissor")
     return {
         "id": asset["slug"],
         "kind": asset["kind"],
@@ -509,6 +540,36 @@ def download_character() -> dict:
     }
 
 
+def download_water_audio() -> list[dict]:
+    """Loop de agua CC0 verbatim desde el ZIP oficial (orden 0.4, nado)."""
+    summaries = []
+    AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    for item in WATER_AUDIO:
+        zip_bytes = http_get(item["zip"])
+        import zipfile as _zipfile
+        import io as _io
+        with _zipfile.ZipFile(_io.BytesIO(zip_bytes)) as archive:
+            data = archive.read(item["member"])
+        if data[:4] != b"OggS":
+            raise SystemExit(f"{item['out']}: el miembro {item['member']} no es Ogg "
+                             f"(magic={data[:4]!r})")
+        out_path = AUDIO_DIR / item["out"]
+        out_path.write_bytes(data)
+        print(f"  {item['out']}: {len(data)} bytes verbatim de {item['zip']}::{item['member']}",
+              flush=True)
+        summaries.append({
+            "id": item["out"].replace(".ogg", ""),
+            "kind": "audio",
+            "file": f"assets/audio/{item['out']}",
+            "url": item["zip"],
+            "source": item["source"],
+            "license": WATER_LICENSE,
+            "sha256": sha256(data),
+            "format": item["format"],
+        })
+    return summaries
+
+
 def download_step_audio() -> list[dict]:
     """Pasos CC0 verbatim (orden tecnica COMPLETA, punto 4): sin conversion."""
     summaries = []
@@ -556,12 +617,18 @@ def manifest_blocks(summaries: list[dict]) -> list[str]:
             lines.append(f"- Source: {s['source']}")
         lines.append(f"- URL: {s['url']}")
         lines.append(f"- License: {s['license']}")
-        if s["kind"] in ("tree", "shrub", "rock"):
+        if s["kind"] in ("tree", "shrub", "rock", "grass"):
             lines.append(f"- Triangles: {s['triangles']}")
             lines.append(f"- Materials: {', '.join(s['materials'])}")
             lines.append(f"- Height_m: {s['height_m']}")
             lines.append("- Procesado: GLB empaquetado + texturas embebidas 512 px"
                          " + gltf-transform weld/simplify 4.5.1")
+        elif s["kind"] == "grass":
+            lines.append(f"- Triangles: {s['triangles']}")
+            lines.append(f"- Materials: {', '.join(s['materials'])}")
+            lines.append(f"- Height_m: {s['height_m']}")
+            lines.append("- Procesado: GLB empaquetado con textura alfa embebida "
+                         "512 px (manojos de pasto con recorte alfa)")
         elif s["kind"] == "character":
             lines.append(f"- Triangles: {s['triangles']}")
             lines.append(f"- Materials: {', '.join(s['materials'])}")
@@ -616,12 +683,13 @@ def verify_against_manifest(summaries: list[dict]) -> None:
 
 
 def write_stats(summaries: list[dict]) -> None:
-    glb_summaries = [s for s in summaries if s["kind"] in ("tree", "shrub", "rock")]
+    glb_summaries = [s for s in summaries if s["kind"] in ("tree", "shrub", "rock", "grass")]
     stats = {
         "TREE_MODELS": "real",
         "trees": sum(1 for s in glb_summaries if s["kind"] == "tree"),
         "shrubs": sum(1 for s in glb_summaries if s["kind"] == "shrub"),
         "rocks": sum(1 for s in glb_summaries if s["kind"] == "rock"),
+        "grass": sum(1 for s in glb_summaries if s["kind"] == "grass"),
         "triangles": {s["file"].split("/")[-1]: s["triangles"] for s in glb_summaries},
         "heights": {s["file"].split("/")[-1]: s["height_m"] for s in glb_summaries},
         "budgets": {"tree": 3000, "shrub": 2000, "rock": 1500},
@@ -648,6 +716,7 @@ def main() -> None:
         summaries.append(download_quaternius(asset))
     summaries.append(download_character())
     summaries.extend(download_step_audio())
+    summaries.extend(download_water_audio())
 
     write_stats(summaries)
 
@@ -667,9 +736,10 @@ def main() -> None:
     trees = sum(1 for s in summaries if s["kind"] == "tree")
     shrubs = sum(1 for s in summaries if s["kind"] == "shrub")
     rocks = sum(1 for s in summaries if s["kind"] == "rock")
+    grass = sum(1 for s in summaries if s["kind"] == "grass")
     total_tri = sum(s.get("triangles", 0) for s in summaries)
     print(f"VEGETATION_DOWNLOAD OK assets={len(summaries)} trees={trees} "
-          f"shrubs={shrubs} rocks={rocks} tri_total={total_tri}", flush=True)
+          f"shrubs={shrubs} rocks={rocks} grass={grass} tri_total={total_tri}", flush=True)
 
 
 if __name__ == "__main__":

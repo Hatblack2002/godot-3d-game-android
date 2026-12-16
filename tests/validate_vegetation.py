@@ -1,24 +1,27 @@
 #!/usr/bin/env python3
-"""Valida la integración del plugin ProtonScatter y la vegetación colocada.
+"""Valida la vegetación colocada y el pasto 3D (orden técnica 0.4).
 
-Evidencia exigida por la orden técnica (puntos 1 y 2):
+Evidencia exigida:
 
 1. Plugin vendido y habilitado: addons/proton_scatter (MIT), plugin.cfg con
-   nombre ProtonScatter, y editor_plugins/enabled en project.godot.
-2. Prototipos GLB reales descargados en CI (Poly Haven CC0) para árboles,
+   nombre ProtonScatter, y editor_plugins/enabled en project.godot. NOTA orden
+   0.4: la colocación runtime ahora es el scatter determinista propio de
+   vegetation_field.gd (MultiMesh por sectores con streaming de visibilidad);
+   el plugin sigue vendido en addons/ como herramienta de editor.
+2. Prototipos GLB reales descargados en CI (Quaternius CC0) para árboles,
    arbustos y rocas; vegetation_prototypes.gd NO construye árboles/arbustos/
-   rocas con primitivas (solo flores y matas).
+   rocas con primitivas (solo flores).
 3. Viento en copas: scripts/foliage_wind.gdshader existe, contiene TIME y
    void vertex(); vegetation_field.gd asigna ShaderMaterial con wind_strength
    > 0 a las superficies foliage*.
-4. Resultado medido: capture.log debe contener TREE_MODELS=real,
-   WIND_SHADER_ACTIVE=true con superficies e instancias, y VEGETATION_STATS
-   con un mínimo de instancias por campo (75% de lo pedido como margen por la
-   proyección física y la pendiente).
-5. Captura dedicada: capture_scene.gd espera wait_built y guarda
-   vegetation-main-scene.png; el workflow la sube como artefacto.
-
-No ejecuta Godot: es una prueba estructural que complementa la captura.
+4. Colisiones (orden 0.4 punto 1): vegetation_field.gd publica props_registry
+   y proto_shapes (tronco = cilindro; roca = hull convexo) para el
+   CollisionManager de proximidad.
+5. Pasto 3D real (orden 0.4 punto 4): grass_field.gd con MultiMesh, fade y
+   viento; los GLB de pasto están en el manifiesto.
+6. Resultado medido: capture.log debe contener TREE_MODELS=real,
+   WIND_SHADER_ACTIVE=true, VEGETATION_STATS con un mínimo de instancias por
+   campo (55% de lo pedido como margen) y GRASS_3D con instancias.
 """
 from pathlib import Path
 import json
@@ -26,21 +29,19 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+# Orden 0.4: objetivos por campo en un mapa de 1 km; se exige >= 55% (las reglas
+# de altura/pendiente descartan puntos de la rejilla determinista).
 MINIMUMS = {
-    # Calibrado con los conteos reales del run #63 (mismo código, semillas
-    # fijas -> determinista) menos un margen de seguridad ~20%: las flores
-    # retienen ~57-63% por el filtro de pendiente 20°, la hierba ~98%.
-    "pines": 55,
-    "broadleaftrees": 42,
-    "shrubs_a": 58,
-    "shrubs_b": 54,
-    "rocks_a": 32,
-    "rocks_b": 32,
-    "rocks_c": 32,
-    "flowerswhite": 220,
-    "flowersyellow": 180,
-    "flowersred": 150,
-    "grasstufts": 1100,
+    "pines": 115,
+    "broadleaftrees": 93,
+    "shrubs_a": 143,
+    "shrubs_b": 132,
+    "rocks_a": 71,
+    "rocks_b": 71,
+    "rocks_c": 71,
+    "flowerswhite": 176,
+    "flowersyellow": 143,
+    "flowersred": 121,
 }
 
 
@@ -74,16 +75,15 @@ project_godot = read("project.godot")
 if "addons/proton_scatter/plugin.cfg" not in project_godot:
     errors.append("project.godot no habilita el plugin ProtonScatter (editor_plugins/enabled)")
 
-# 2) Integración runtime real con colisión HeightMapShape3D del terreno
+# 2) Integración runtime real con el terreno y registro de colisiones (0.4.1)
 field = read("scripts/vegetation_field.gd")
 for token in (
-    "addons/proton_scatter/src/scatter.gd",
-    "modifiers/create_inside_random.gd",
-    "modifiers/project_on_geometry.gd",
-    "modifiers/randomize_transforms.gd",
-    "build_completed",
+    "props_registry",
+    "proto_shapes",
+    "Geometry3D.convex_hull",
+    "trunk_radius",
     "max_slope",
-    "dbg_disable_thread",
+    "SECTOR_VIS_DIST",
     "glb:tree_a",
     "glb:tree_b",
     "glb:shrub_a",
@@ -135,7 +135,7 @@ else:
 for token in (
     "foliage_wind.gdshader",
     "ShaderMaterial",
-    "set_shader_parameter(\"wind_strength\", 0.10)",
+    "set_shader_parameter(\"wind_strength\", WIND_STRENGTH)",
     "albedo_tex",
     "orm_tex",
     "_is_foliage_name",
@@ -143,6 +143,18 @@ for token in (
 ):
     if token not in field:
         errors.append(f"vegetation_field.gd sin la integración de viento: {token}")
+
+# 4b) Pasto 3D real (orden 0.4 punto 4): MultiMesh + fade + viento.
+grass = read("scripts/grass_field.gd")
+for token in ("GRASS_3D active=true", "RESCATTER", "fade_distance", "grass_a.glb",
+              "grass_b.glb", "MultiMesh", "cast_shadow"):
+    if token not in grass:
+        errors.append(f"grass_field.gd sin el token requerido: {token}")
+manager = read("scripts/collision_manager.gd")
+for token in ("CREATE_RADIUS", "RELEASE_RADIUS", "CylinderShape3D",
+              "ConvexPolygonShape3D", "COLLISION_REGISTRY", "PROXIMITY_COLLISION"):
+    if token not in manager:
+        errors.append(f"collision_manager.gd sin el token requerido: {token}")
 
 # 5) Assets GLB reales registrados
 stats_path = ROOT / "assets/vegetation/vegetation_stats.json"
@@ -196,6 +208,13 @@ if log_path.is_file():
                 )
     if "TREE_MODELS=real" not in log_text:
         errors.append("capture.log sin TREE_MODELS=real (los prototipos GLB no cargaron)")
+    grass_match = re.search(r"GRASS_3D active=true instances=(\d+)", log_text)
+    if grass_match:
+        print(f"GRASS_MEASURED instances={grass_match.group(1)}")
+        if int(grass_match.group(1)) < 1400:
+            errors.append("GRASS_3D con menos de 1400 instancias (pasto 3D insuficiente)")
+    else:
+        errors.append("capture.log sin GRASS_3D active=true (el pasto 3D no se construyo)")
     wind_match = re.search(r"WIND_SHADER_ACTIVE=true surface=(\d+) \w+=([\w,]+) instances=(\d+)", log_text)
     if wind_match:
         print(f"WIND_MEASURED surfaces={wind_match.group(1)} "

@@ -3,6 +3,7 @@
  "trees": 2,
  "shrubs": 2,
  "rocks": 3,
+ "grass": 2,
  "triangles": {
   "tree_a.glb": 2848,
   "tree_b.glb": 1646,
@@ -10,7 +11,9 @@
   "shrub_b.glb": 1368,
   "rock_a.glb": 342,
   "rock_b.glb": 244,
-  "rock_c.glb": 522
+  "rock_c.glb": 522,
+  "grass_a.glb": 326,
+  "grass_b.glb": 475
  },
  "heights": {
   "tree_a.glb": 7.01,
@@ -19,7 +22,9 @@
   "shrub_b.glb": 1.58,
   "rock_a.glb": 2.26,
   "rock_b.glb": 1.9,
-  "rock_c.glb": 2.32
+  "rock_c.glb": 2.32,
+  "grass_a.glb": 1.87,
+  "grass_b.glb": 1.67
  },
  "budgets": {
   "tree": 3000,

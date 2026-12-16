@@ -149,6 +149,26 @@ coincide con este manifiesto. Sin actions/cache para GLB, audio ni texturas.
 - Procesado: GLB empaquetado + texturas embebidas 512 px + gltf-transform weld/simplify 4.5.1
 - SHA256: 2f33f323125369b0ad76f32c7a9bfee9e4b1deb8df70c3d79e1bbf109a6f637e
 
+- File: assets/vegetation/grass_a.glb
+- ID: Grass_Common_Tall
+- URL: https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Grass_Common_Tall.gltf
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ Quaternius 'Stylized Nature Mega Kit' (License.txt con SPDX CC0-1.0 en el espejo github.com/series-ai/jam-ready-assets)
+- Triangles: 326
+- Materials: foliage
+- Height_m: 1.87
+- Procesado: GLB empaquetado + texturas embebidas 512 px + gltf-transform weld/simplify 4.5.1
+- SHA256: 1ed6965fe75a972f1de7703f73c22b1872b6cb725cb664c0cdf5c3ec86b2b4b0
+
+- File: assets/vegetation/grass_b.glb
+- ID: Grass_Wispy_Tall
+- URL: https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/quaternius-stylized-nature/3D/nature/Grass_Wispy_Tall.gltf
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ Quaternius 'Stylized Nature Mega Kit' (License.txt con SPDX CC0-1.0 en el espejo github.com/series-ai/jam-ready-assets)
+- Triangles: 475
+- Materials: foliage
+- Height_m: 1.67
+- Procesado: GLB empaquetado + texturas embebidas 512 px + gltf-transform weld/simplify 4.5.1
+- SHA256: 7c9ee252ff96347623c6e5fceb6fcebd08c5b017da3470ad07f2e7be90394bd4
+
 - File: assets/character/character.glb
 - ID: KayKit_Knight
 - URL: https://raw.githubusercontent.com/DarkRewar/SurvivorsStarterKit/main/addons/kaykit_characters/Knight.glb
@@ -176,6 +196,15 @@ coincide con este manifiesto. Sin actions/cache para GLB, audio ni texturas.
 - Format: Ogg Vorbis mono 48 kHz, 0.317 s
 - Procesado: descarga verbatim sin conversion
 - SHA256: 9817cc93897ed1de5da87675b26be4196bfda3daa6f1de9dc4398a68d250cdb9
+
+- File: assets/audio/swim_loop.ogg
+- ID: swim_loop
+- Source: https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+- URL: https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ OpenGameArt '40 CC0 water / splash / slime SFX' (https://opengameart.org/content/40-cc0-water-splash-slime-sfx)
+- Format: Ogg Vorbis loop de agua, extraido verbatim del ZIP oficial
+- Procesado: descarga verbatim sin conversion
+- SHA256: 11ebdc63e0178f4de48167570e51a60a9ce968451ce60ff49a3c1faceabf1e0b
 ## Interfaz propia — identidad del juego (versionada, punto 1)
 
 Icono y splash propios del repositorio (sin logo de Godot). Generados con PIL

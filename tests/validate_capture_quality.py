@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
-"""Pruebas de calidad visual exigidas por la orden técnica COMPLETA (punto 6).
+"""Pruebas de calidad visual exigidas por la orden técnica 0.4 + COMPLETA.
 
 Puertas por captura:
-- principal.png (PRIMERA PERSONA al correr):
-  * FP_CAPTURE is_player_camera=true y ARMS_FRUSTUM con algún brazo=true en
-    capture.log (la cámara activa es la del jugador).
-  * NO es vista aérea: cielo azul en el cuarto superior >= 20% y horizonte en la
-    banda 25-65% de la altura.
-  * Brazos/viewmodel visibles: franja inferior-centro con píxeles de armadura
-    gris o piel (>= 2%).
+- principal.png (PRIMERA PERSONA al correr, en TERRENO LLANO):
+  * FP_CAPTURE is_player_camera=true y ARMS_FRUSTUM con LOS DOS brazos=true.
+  * NO es vista aérea: cielo azul en el cuarto superior >= 12% y horizonte
+    visible en la banda 20-80% de la altura (orden 0.4 punto 6: llano).
+  * DOS BRAZOS SEPARADOS en los costados inferiores (armadura azul-gris del
+    Knight en esquina izquierda Y derecha, >= 1.5% cada una).
+  * CENTRO LIBRE: la zona central (orden 0.4 punto 5: "el centro de la pantalla
+    debe quedar libre") sin la cupula del torso <= 6% de armadura.
   * AUDIO_STEP=walk y AUDIO_STEP=run en capture.log (pasos activos).
-- move-seq-1.png / move-seq-2.png: primera persona, brazos visibles, franja de
-  brazos distinta entre ambas (en movimiento) y MOVE_SEQ dist >= 1.5 m.
-- diagnostic-aerial.png (terreno):
-  * Granulado (varianza local a resolución completa) <= 4.0.
-  * Tres clases >= 5% (verde >= 8%, tierra >= 5%, gris >= 5%), neón <= 2%.
-  * Sin banda gris plana > 5% de la altura y horizonte fundido a (0.64,0.72,0.80).
+- move-seq-1.png / move-seq-2.png: primera persona, brazos presentes y la franja
+  inferior en movimiento entre ambas; MOVE_SEQ dist >= 1.5 m.
+- ocean-swim.png: NADANDO en el oceano: SWIM_CAPTURE swimming=true y >= 30%
+  de pixeles de agua/cielo azules-verdosos con horizonte.
+- diagnostic-aerial.png (terreno): granulado <= 4.0; tres clases >= 5% (verde
+  >= 8%, tierra >= 5%, gris >= 5%), neon <= 2%, sin banda gris, horizonte fundido.
 - Par de viento (wind_t0/wind_t1): copa cambia, tronco quieto.
 
 El reporte del agente no puede declarar VERDE si principal.png no es primera
-persona con brazos visibles y audio activo: estas puertas lo bloquean.
+persona con los dos brazos visibles y el centro libre.
 """
 from pathlib import Path
 import re
@@ -40,8 +41,47 @@ HORIZON_TOLERANCE = 60.0
 BAND_ROW_STD_LIMIT = 5.1
 BAND_MIN_ROWS = 40
 
-ARMS_PIXEL_MIN = 30.0   # % de la franja inferior-centro ocupada por el viewmodel
+ARMS_PIXEL_MIN = 1.5    # % de armadura en CADA esquina inferior (dos brazos)
+CENTER_ARMOR_MAX = 6.0  # % de armadura en el centro: la cupula del torso PROHIBIDA
 MOVE_SEQ_MIN_DIST = 1.5
+WATER_PIXEL_MIN = 30.0  # % de agua/cielo azulado en ocean-swim.png
+
+
+def _armor_pixels(image: Image.Image, region: tuple[float, float, float, float]) -> float:
+    """% de pixeles de ARMADURA del Knight en la region (x0,y0,x1,y1) fraccional.
+
+    Dos clases aceptadas (calibrado con capturas reales del run 83-85):
+    - metal azulado-grisaceo: r<g<b con transiciones suaves (b-g<55, g-r<60);
+      el cielo azul duro del shader (b-g ~ 87) queda excluido.
+    - blancos/palidos brillantes del brillo metalico (min>170, dif<50);
+      el horizonte neblinoso (163,184,204) queda excluido por min<=170."""
+    rgb = image.convert("RGB")
+    w, h = rgb.size
+    x0 = int(w * region[0])
+    y0 = int(h * region[1])
+    x1 = int(w * region[2])
+    y1 = int(h * region[3])
+    crop = rgb.crop((x0, y0, x1, y1)).resize((160, 120))
+    pixels = list(crop.getdata())
+    count = 0
+    for r, g, b in pixels:
+        metal = r <= g <= b and (b - g) < 55 and (g - r) < 60 and b > 110 and (b - r) > 12
+        mean = (r + g + b) / 3.0
+        pale = min(r, g, b) > 170 and (max(r, g, b) - min(r, g, b)) < 50 and mean > 185
+        if metal or pale:
+            count += 1
+    return 100.0 * count / max(1, len(pixels))
+
+
+def _water_fraction(image: Image.Image) -> float:
+    """% de pixeles de agua/cielo azulado-verdoso (oceano + horizonte)."""
+    rgb = image.convert("RGB").resize((160, 90))
+    pixels = list(rgb.getdata())
+    count = 0
+    for r, g, b in pixels:
+        if b >= g - 10 and b > r + 8:
+            count += 1
+    return 100.0 * count / max(1, len(pixels))
 
 
 def _sky_like(pixel: tuple[int, int, int]) -> bool:
@@ -229,12 +269,13 @@ def _mean_abs_diff(a: Image.Image, b: Image.Image) -> float:
 
 
 def _strip_mean_abs_diff(a_path: Path, b_path: Path) -> float:
-    """Diferencia media en la franja de brazos entre dos capturas (movimiento)."""
+    """Diferencia media en la franja inferior COMPLETA entre dos capturas
+    (ambos brazos oscilan al correr)."""
     a = Image.open(a_path).convert("L")
     b = Image.open(b_path).convert("L")
     w, h = a.size
-    strip_a = a.crop((int(w * 0.30), int(h * 0.58), int(w * 0.70), h)).resize((220, 120))
-    strip_b = b.crop((int(w * 0.30), int(h * 0.58), int(w * 0.70), h)).resize((220, 120))
+    strip_a = a.crop((int(w * 0.05), int(h * 0.55), int(w * 0.95), h)).resize((240, 110))
+    strip_b = b.crop((int(w * 0.05), int(h * 0.55), int(w * 0.95), h)).resize((240, 110))
     return _mean_abs_diff(strip_a, strip_b)
 
 
@@ -268,8 +309,9 @@ def main() -> None:
             failures.append("FP_CAPTURE is_player_camera=false: la cámara activa NO es la "
                             "primera persona del jugador")
     arms_match = re.search(r"ARMS_FRUSTUM left=(\w+) right=(\w+)", log_text)
-    if not arms_match or (arms_match.group(1) != "true" and arms_match.group(2) != "true"):
-        failures.append("ARMS_FRUSTUM sin ningún brazo dentro del frustum en primera persona")
+    if not arms_match or (arms_match.group(1) != "true" or arms_match.group(2) != "true"):
+        failures.append("ARMS_FRUSTUM exige LOS DOS brazos dentro del frustum "
+                        "(orden 0.4 punto 5)")
     if "AUDIO_STEP=run" not in log_text:
         failures.append("capture.log sin AUDIO_STEP=run: no se oyen pasos al correr")
     if "AUDIO_STEP=walk" not in log_text:
@@ -283,24 +325,40 @@ def main() -> None:
         if image.size != (W_FULL, H_FULL):
             failures.append(f"principal.png debe ser 1280x720, se obtuvo {image.size}")
         else:
-            print(f"ARMS_PIXELS principal={_viewmodel_pixels(image):.1f}% "
-                  f"(minimo {ARMS_PIXEL_MIN}%)")
-            arms_pct = _viewmodel_pixels(image)
-            if arms_pct < ARMS_PIXEL_MIN:
+            # ORDEN 0.4 punto 5: DOS brazos separados en los costados inferiores
+            # y el CENTRO de la pantalla libre (sin la cupula del torso).
+            left_arm = _armor_pixels(image, (0.02, 0.50, 0.34, 1.0))
+            right_arm = _armor_pixels(image, (0.66, 0.50, 0.98, 1.0))
+            center_armor = _armor_pixels(image, (0.36, 0.28, 0.64, 0.72))
+            print(f"ARMS_CORNERS left={left_arm:.1f}% right={right_arm:.1f}% "
+                  f"center_armor={center_armor:.1f}%")
+            if left_arm < ARMS_PIXEL_MIN:
                 failures.append(
-                    f"principal.png no muestra los brazos/viewmodel: {arms_pct:.1f}% de "
-                    f"pixeles de armadura/piel en la franja inferior-centro (< {ARMS_PIXEL_MIN}%)")
+                    f"principal.png sin brazo IZQUIERDO reconocible en el costado "
+                    f"inferior ({left_arm:.1f}% < {ARMS_PIXEL_MIN}%)")
+            if right_arm < ARMS_PIXEL_MIN:
+                failures.append(
+                    f"principal.png sin brazo DERECHO reconocible en el costado "
+                    f"inferior ({right_arm:.1f}% < {ARMS_PIXEL_MIN}%)")
+            if center_armor > CENTER_ARMOR_MAX:
+                failures.append(
+                    f"principal.png muestra el torso/casco en el CENTRO de la "
+                    f"pantalla ({center_armor:.1f}% > {CENTER_ARMOR_MAX}%; el centro "
+                    "debe quedar libre)")
             fp_geo = _first_person_geometry(image)
             print(f"FP_GEOMETRY sky_top={fp_geo['sky_fraction_top']:.1f}% "
                   f"horizon_row={fp_geo['horizon_row']}")
-            # Rechazo de vista aerea: en primera persona (pitch ~ -0.1) SIEMPRE
-            # hay un bloque de cielo en el cuarto superior; una vista aerea
-            # llena el encuadre de terreno. La fila exacta del horizonte varia
-            # con las laderas (informativa, no es puerta).
             if fp_geo["sky_fraction_top"] < 12.0:
                 failures.append(
                     f"principal.png parece vista aerea: solo {fp_geo['sky_fraction_top']:.1f}% "
                     "de cielo azul en el cuarto superior")
+            # ORDEN 0.4 punto 6: captura en terreno llano con el horizonte
+            # VISIBLE (la ladera del run 85 lo tapaba).
+            horizon_row = fp_geo["horizon_row"]
+            if horizon_row is None or horizon_row > 0.80 or horizon_row < 0.15:
+                failures.append(
+                    f"principal.png sin horizonte visible en terreno llano "
+                    f"(horizon_row={horizon_row})")
             band = _flat_gray_band(image)
             print(f"HORIZON_BAND principal flat_gray_rows={band}")
             if band > BAND_MIN_ROWS:
@@ -318,8 +376,8 @@ def main() -> None:
         if not path.is_file():
             failures.append(f"Falta {path} (secuencia de movimiento en primera persona)")
     if move1.is_file() and move2.is_file():
-        arms1 = _viewmodel_pixels(Image.open(move1))
-        arms2 = _viewmodel_pixels(Image.open(move2))
+        arms1 = _armor_pixels(Image.open(move1), (0.02, 0.50, 0.98, 1.0))
+        arms2 = _armor_pixels(Image.open(move2), (0.02, 0.50, 0.98, 1.0))
         strip_diff = _strip_mean_abs_diff(move1, move2)
         print(f"MOVE_SEQ_ARMS move1={arms1:.1f}% move2={arms2:.1f}% "
               f"strip_diff={strip_diff:.2f}")
@@ -331,6 +389,21 @@ def main() -> None:
     seq_match = re.search(r"MOVE_SEQ .*dist=([0-9.]+)", log_text)
     if not seq_match or float(seq_match.group(1)) < MOVE_SEQ_MIN_DIST:
         failures.append("MOVE_SEQ ausente o con distancia < 1.5 m (secuencia inválida)")
+
+    # ------------------------------------------------------------- ocean-swim
+    ocean_path = artifacts / "ocean-swim.png"
+    if not ocean_path.is_file():
+        failures.append("Falta artifacts/ocean-swim.png (captura nadando en el oceano)")
+    else:
+        if "SWIM_CAPTURE swimming=true" not in log_text:
+            failures.append("capture.log sin SWIM_CAPTURE swimming=true (no se alcanzo "
+                            "el estado NADAR durante la captura)")
+        water = _water_fraction(Image.open(ocean_path))
+        print(f"WATER_PIXELS ocean-swim={water:.1f}% (minimo {WATER_PIXEL_MIN}%)")
+        if water < WATER_PIXEL_MIN:
+            failures.append(
+                f"ocean-swim.png no muestra el oceano: {water:.1f}% de pixeles "
+                f"azulado-verdosos (< {WATER_PIXEL_MIN}%)")
 
     # ------------------------------------------------------------- aerial (terreno)
     if not aerial_path.is_file():

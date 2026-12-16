@@ -2,8 +2,9 @@
 """Prueba geométrica de la malla del terreno exigida por PLAN.md (Fase 2, apartado Malla).
 
 No ejecuta Godot: reconstruye en Python la topología declarada en
-scripts/terrain_world.gd (GRID, TERRAIN_SIZE y el orden de índices del
-append_array) y verifica con productos cruzados:
+scripts/terrain_world.gd (LOD_QUADS del chunk, CHUNK_SIZE derivado de
+WORLD_SIZE/CHUNKS_PER_SIDE y el orden de índices del append_array) y verifica
+con productos cruzados:
 
 1. Convenio de caras frontales de Godot: Godot recorre los vértices de una cara
    frontal en sentido horario vistos desde el lado visible. Para una malla vista
@@ -26,15 +27,16 @@ terrain = (ROOT / "scripts/terrain_world.gd").read_text()
 shader = (ROOT / "scripts/terrain_splat.gdshader").read_text()
 errors = []
 
-grid_match = re.search(r"const\s+GRID\s*:=\s*(\d+)", terrain)
-size_match = re.search(r"const\s+TERRAIN_SIZE\s*:=\s*([0-9.]+)", terrain)
+quads_match = re.search(r"const\s+LOD_QUADS\s*:=\s*\[(\d+),\s*(\d+),\s*(\d+)\]", terrain)
+world_match = re.search(r"const\s+WORLD_SIZE\s*:=\s*([0-9.]+)", terrain)
+per_side_match = re.search(r"const\s+CHUNKS_PER_SIDE\s*:=\s*(\d+)", terrain)
 pattern_match = re.search(
     r"indices\.append_array\(PackedInt32Array\(\[([^\]]+)\]\)\)", terrain
 )
-if not grid_match or not size_match or not pattern_match:
-    raise SystemExit("FAIL: no se pudo leer GRID/TERRAIN_SIZE/orden de índices del script")
-GRID = int(grid_match.group(1))
-SIZE = float(size_match.group(1))
+if not quads_match or not world_match or not per_side_match or not pattern_match:
+    raise SystemExit("FAIL: no se pudo leer LOD_QUADS/WORLD_SIZE/CHUNKS_PER_SIDE/orden de índices del script")
+GRID = int(quads_match.group(1))
+SIZE = float(world_match.group(1)) / int(per_side_match.group(1))  # CHUNK_SIZE
 side = GRID + 1
 tokens = [t.strip() for t in pattern_match.group(1).split(",")]
 offset = {"i00": 0, "i10": 1, "i01": side, "i11": side + 1}
@@ -112,7 +114,7 @@ if errors:
     print("\n".join(errors), file=sys.stderr)
     raise SystemExit(1)
 
-print(f"MESH_GEOMETRY grid={GRID}x{GRID} vertices={len(vertices)} triangles={expected_triangles} indices={len(indices)}")
+print(f"MESH_GEOMETRY chunk_quads={GRID}x{GRID} chunk_size={SIZE:.0f}m vertices={len(vertices)} triangles={expected_triangles} indices={len(indices)}")
 print(f"TRIANGLE_CROSS_Y min={min_cross_y:.4f} max={max_cross_y:.4f} (debe ser < 0: cara frontal desde arriba, convenio horario de Godot, verificado builds #37/#39)")
 print(f"VERTEX_NORMAL_Y min={min_normal_y:.4f} (debe ser > 0)")
 print("PASS: winding frontal desde arriba, normales hacia arriba y malla indexada coherente.")

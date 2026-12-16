@@ -12,7 +12,7 @@ position = Vector3(0, 26, 40)
 rotation = Vector3(-0.45, 0, 0)
 current = false
 fov = 62.0
-far = 500.0
+far = 1400.0
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 rotation = Vector3(-0.72, -0.58, 0)

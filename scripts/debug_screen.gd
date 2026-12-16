@@ -1,5 +1,5 @@
 extends Control
-const BUILD_VERSION := "0.5.0"
+const BUILD_VERSION := "0.6.0"
 var diagnostics_label: Label
 var _fps_samples: Array = []  # [tiempo, fps]
 
@@ -58,4 +58,15 @@ func _update_diagnostics() -> void:
         # corrige el MEM: 0.0 MB (el monitor de memoria estatica del motor
         # reporta 0 en el build exportado de Android).
         var memory_mb := float(OS.get_static_memory_usage()) / 1048576.0
-        diagnostics_label.text = "FPS: %d   MEDIA 5s: %.0f   MEM: %.1f MB\nBUILD: %s   TERRENO: 400 x 400 m" % [Engine.get_frames_per_second(), _moving_average_fps(), memory_mb, BUILD_VERSION]
+        # ORDEN 0.4: mapa real (1 km), estado del jugador y profundidad del agua.
+        var player := get_tree().get_first_node_in_group("player")
+        var state_line := ""
+        if player != null:
+                var state := str(player.get("_state_line"))
+                var depth := float(player.get("water_depth"))
+                state_line = "\nESTADO: %s" % state.to_upper()
+                if depth > 0.05:
+                        state_line += "   AGUA: %.1f m" % depth
+        diagnostics_label.text = "FPS: %d   MEDIA 5s: %.0f   MEM: %.1f MB\nBUILD: %s   MAPA: 1.0 x 1.0 km + oceano%s" % [
+                Engine.get_frames_per_second(), _moving_average_fps(), memory_mb,
+                BUILD_VERSION, state_line]

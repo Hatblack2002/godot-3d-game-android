@@ -317,6 +317,93 @@ fase y endurece la trazabilidad de activos. Cambios aplicados:
    icono/splash propios, (6) el APK pese <= 50 MB. La confirmación de FPS >= 30
    en el teléfono sigue siendo requisito del propietario (xvfb no cuenta).
 
+## 5bis. Orden 0.4 del propietario (2026-12-16) — físicas, mundo y realismo
+
+El propietario aprobó el terreno con texturas, árboles, flores y piedras y
+reportó los defectos del APK en el teléfono: atraviesa piedras, cayó al vacío
+en el borde, mapa pequeño y todo montañas, pasto pintado, viewmodel con el
+torso del caballero visto desde arriba (rechazado), velocidades y encuadre.
+Cambios aplicados (build 0.6.0):
+
+1. **Colisiones reales en TODO (prioridad máxima):** árboles con CILINDRO de
+   tronco (radio/altura medidos de las superficies trunk* del GLB); rocas con
+   HULL CONVEXO simplificado de su malla (`Geometry3D.convex_hull`, NO una
+   caja); arbustos, flores y pasto SIN colisión; terreno con HeightMapShape3D
+   global (401x401, celda 2.5 m). Los MultiMesh no traen colisión:
+   `scripts/collision_manager.gd` crea cuerpos estáticos SOLO en radio 40 m
+   del jugador, los libera a 52 m (histéresis) con tope de 90 cuerpos. Prueba
+   automática `tests/collision_probe.gd` + `validate_collision.py`: el jugador
+   corre contra un árbol y una roca de CADA tipo (5 prototipos) y no los
+   atraviesa (COLLISION_TEST x5; falla el build si atraviesa).
+2. **Borde del mapa y océano:** el mapa es una ISLA rodeada de océano por los
+   cuatro lados (costa entre 310 y 420 m del centro, fondo hasta -15 m).
+   Muros invisibles de colisión a 560 m del centro (60 m dentro del agua,
+   40 m de espesor, 140 m de alto) + plano mundial (WorldBoundaryShape3D) a
+   -18 m: nadie puede caer ni salir. Océano con superficie de shader propio
+   `scripts/water.gdshader`: oleaje de 2 ondas con normales animadas, reflejo
+   fresnel del cielo, brillo solar por iluminación, color por PROFUNDIDAD leída
+   del depth buffer y espuma de orilla con textura real CC0 (Ground037) — sin
+   color plano. Estado NADAR en player.gd: flotación (muelle a la superficie),
+   arrastre, velocidad 2.2 m/s, sin salto, loop de agua CC0
+   (`swim_loop.ogg`, OpenGameArt verbatim) y animación ralentizada; HUD muestra
+   ESTADO y AGUA (profundidad). Prueba: WATER_TEST (swim + velocidad) y
+   BORDER_TEST (muro bloquea, y > -17).
+3. **Mapa más grande y con llanuras — CIFRA INFORMADA AL PROPIETARIO:** el
+   tamaño máximo viable a 30 FPS en un teléfono de gama media con este
+   contenido es **1 km x 1 km (1.000.000 m²) con streaming por chunks**; se
+   PROPONE y aplica 1.0 km (100 chunks de 100 m, LOD 48/24/12 quads por
+   distancia 170/430 m, vegetación por sectores de 250 m visibles a <= 260 m,
+   colisiones de proximidad 40 m, pasto 34 m). Presupuesto estimado: ~100-150k
+   triángulos de terreno visible + ~300-400k de vegetación visible, equivalente
+   al fill-rate ya probado en el teléfono; 2 km duplicaría vegetación y coste
+   de LOD sin beneficio jugable. Generación rehecha con MÁSCARA: llanuras
+   amplias (centro, ~3 m), colinas suaves (9 m), montañas SOLO en la zona
+   oeste (hasta ~40 m, lejanas del spawn), costa y PLAYA (banda aplanada a
+   ~1.5 m junto al nivel del mar, arena con tinte en el splat shader sin nuevas
+   lecturas de textura). TODA la altura sale de una rejilla única precalculada
+   (bilineal): malla visual = colisión = vegetación = nado = pruebas.
+4. **Pasto real:** reemplaza las matas pintadas. `scripts/grass_field.gd`:
+   2.800 manojos MultiMesh de 2 GLB reales CC0 de Quaternius
+   (Grass_Common_Tall/Grass_Wispy_Tall, textura con canal alfa + alpha scissor),
+   densidad en disco de 34 m alrededor del jugador, re-siembra al moverse 9 m
+   (semilla cuantizada: volver reproduce el mismo pasto), desvanecimiento a
+   distancia por alfa en el shader de viento, viento de vértices, el suelo
+   fotográfico queda debajo. GLB commiteados con SHA en el manifiesto.
+5. **Brazos en primera persona REHECHOS (técnica elegida y por qué):** el
+   torso/casco visto desde arriba del run 85 venía de dibujar el GLB completo.
+   Técnica PRIMARIA de la orden, disponible en Godot 4.5+ (verificada en la
+   documentación de BaseMaterial3D): SOLO las mallas Knight_ArmLeft y
+   Knight_ArmRight se dibujan como viewmodel (cuerpo/cabeza/casco/piernas/capa
+   ocultos), con `use_fov_override=true; fov_override=58` (FOV de viewmodel
+   50-65, distinto del FOV del mundo 75) y `use_z_clip_scale=true;
+   z_clip_scale=0.40` en sus materiales — NUNCA `no_depth_test`. Se elige esta
+   técnica en vez del SubViewport porque es la nativa del motor, cuesta ~0
+   (un solo pase, sin segundo viewport de 720p en móvil) y los brazos siguen
+   recibiendo la luz real del mundo. Balanceo suave al moverse (bob por
+   velocidad) además de las animaciones pregrabadas. El CharacterBody3D conserva
+   la cápsula para colisión; el cuerpo completo ya no se instancia. Prueba
+   visual: ARMS_CORNERS exige armadura en la esquina inferior IZQUIERDA y
+   DERECHA (>= 1.5% cada una) y CENTRO LIBRE (<= 6%: prohibida la cúpula).
+   Si el propietario rechaza esta firma, el plan B autorizado es la segunda
+   cámara en SubViewport con capa de visibilidad propia.
+6. **Velocidades y encuadre:** caminar 3.0 m/s (cadencia 0.52 s), correr
+   6.5 m/s (cadencia 0.30 s), nadar 2.2 m/s — cadencias DISTINTAS y logs
+   AUDIO_STEP con cadencia. principal.png se toma en TERRENO LLANO (el spawn
+   se coloca en una llanura con pendiente < 3°, find_flat_spot) con pitch ~0
+   para que el horizonte quede VISIBLE y bajo; gate automático horizon_row en
+   [0.15, 0.80].
+7. **Pruebas automáticas nuevas:** `validate_collision.py` (5 prototipos +
+   nado + muro), SCENE_PROBE ampliado (arms_only_visible, vm_fov_override,
+   vm_z_clip, no_depth_test_off, swim_audio, ocean, border_walls=4,
+   world_floor, grass_built, collision_manager, props>0), capture quality con
+   ARMS_CORNERS/centro libre/horizonte/WATER_PIXELS, workflow con 10 capturas
+   (nuevas: `ocean-swim.png` nadando y `map-overview.png` de la isla de 1 km),
+   BUILD_REPORT con tabla de cierre de la Orden 0.4 (VERDE/ROJO/PENDIENTE).
+8. **Notas:** ProtonScatter sigue VENDIDO en addons/ (MIT) pero la colocación
+   runtime es el scatter determinista propio (necesario para el streaming por
+   sectores y el registro de colisiones; los raycasts físicos no escalan a
+   1 km). Texturas de ambientCG NO commiteadas (descarga CI, igual que antes).
+
 ## 6. Fases posteriores (no iniciar antes de cerrar Fase 2)
 
 - **Fase 3:** ~~personaje humanoide, movimiento y cámara táctil~~ ADELANTADA a Fase 2 por orden del propietario (CesiumMan + Player.tscn + TouchControls ya integrados); queda pendiente aquí el refinado (run/idle con más clips, zoom).

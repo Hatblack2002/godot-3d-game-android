@@ -22,6 +22,11 @@ uniform float wind_strength = 0.10;
 uniform float wind_speed = 1.8;
 uniform float wind_frequency = 0.35;
 uniform float alpha_threshold : hint_range(0.0, 1.0) = 0.5;
+// Orden 0.4 punto 4: desvanecimiento a distancia para el PASTO (cruces de
+// planos recortados). Con fade_distance = 0 el fade queda desactivado y el
+// follaje de arboles/arbustos no cambia (los dos usan este mismo shader).
+uniform float fade_distance = 0.0;
+uniform float fade_start = 0.0;
 
 void vertex() {
     float h = clamp(VERTEX.y / max(tree_height, 0.01), 0.0, 1.0);
@@ -41,6 +46,12 @@ void fragment() {
     // Alfa: recorta las tarjetas de hojas; con texturas sin canal alfa (a=1)
     // el resultado es opaco e idéntico al shader base.
     ALPHA = albedo_sample.a;
+    // Fade por distancia (solo pasto): al superar fade_start el alfa cae y el
+    // recorte alfa elimina las matas de forma progresiva.
+    if (fade_distance > 0.0) {
+        float dist = length(VERTEX);
+        ALPHA *= 1.0 - smoothstep(fade_start, fade_distance, dist);
+    }
     ALPHA_SCISSOR_THRESHOLD = alpha_threshold;
     ALBEDO = alb;
     ROUGHNESS = orm.r; // convención del PLAN: R=roughness, G=AO

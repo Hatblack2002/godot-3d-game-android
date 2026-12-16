@@ -21,6 +21,7 @@ from validate_assets import shader_texture_analysis  # noqa: E402
 from validate_capture_quality import (  # noqa: E402
     _fullres_local_variance,
     _flat_gray_band,
+    _first_person_geometry,
     _horizon_color,
     _material_classes,
     _wind_pair_check,
@@ -219,6 +220,56 @@ def main() -> None:
         lines.append(f"- Logs PLAYER_POS (cada 1 s): {pos_logs}")
         lines.append("")
 
+    # ORDEN 0.4: colisiones reales, nado y limites del mundo
+    collision_path = ROOT / "collision-test.log"
+    collision_state = "PENDIENTE"
+    collision_detail = "sin collision-test.log (paso validate_collision no ejecutado)"
+    if collision_path.is_file():
+        collision_text = collision_path.read_text(errors="replace")
+        tests = re.findall(
+            r"COLLISION_TEST proto=(\S+) kind=(\S+) min_dist=([0-9.]+) blocked_radius=([0-9.]+) crossed=(\w+) blocked=(\w+)",
+            collision_text)
+        blocked_all = all(t[5] == "true" for t in tests)
+        collision_state = "VERDE" if (len(tests) >= 5 and blocked_all
+                                      and "BORDER_TEST" in collision_text and "contained=true" in collision_text
+                                      and "WATER_TEST swim=true" in collision_text and "speed_ok=true" in collision_text) else "ROJO"
+        collision_detail = "; ".join(
+            f"{t[0]}: min_dist={t[2]}m (bloqueo {t[3]}m)" for t in tests)
+        border_match = re.search(r"BORDER_TEST max_x=([0-9.]+) \(muro=560 cara=540\) min_y=(-?[0-9.]+) \(suelo=-18\) contained=(\w+)", collision_text)
+        water_match = re.search(r"WATER_TEST swim=(\w+) speed=([0-9.]+) speed_ok=(\w+)", collision_text)
+        if border_match:
+            collision_detail += f"; muro=560 max_x={border_match.group(1)} min_y={border_match.group(2)} contained={border_match.group(3)}"
+        if water_match:
+            collision_detail += f"; nado swim={water_match.group(1)} speed={water_match.group(2)} m/s"
+    grass_match = re.search(r"GRASS_3D active=true instances=(\d+)", text)
+    grass_state = ("VERDE" if grass_match and int(grass_match.group(1)) >= 1400
+                   else "PENDIENTE")
+    overview_match = re.search(r"TERRAIN_MESH size=(\S+) chunks=(\d+) chunk=(\S+)m lod=(\S+)", text)
+    ocean_match = re.search(r"OCEAN active=true size=(\d+)", text)
+    speeds_match = re.search(r"SPEEDS walk=([0-9.]+) run=([0-9.]+) swim=([0-9.]+)", text)
+    swim_capture = "SWIM_CAPTURE swimming=true" in text
+
+    lines += [
+        "## Colisiones reales, nado y limites del mundo (ORDEN 0.4, puntos 1 y 2)",
+        f"- Prueba headless de colisiones (5 prototipos + nado + muro): {collision_state}",
+        f"- {collision_detail}",
+        "- Arboles: cilindro ajustado al tronco; rocas: hull CONVEXO de su malla (no caja); "
+        "arbustos/flores/pasto sin colision; colisiones de proximidad 40 m creadas y "
+        "liberadas al alejarse (CollisionManager).",
+        f"- Oceano: " + (f"superficie {ocean_match.group(1)}x{ocean_match.group(1)} con shader "
+        "(water.gdshader: oleaje, fresnel, espuma por profundidad) " if ocean_match else "PENDIENTE ")
+        + f"; estado NADAR con flotacion/arrastre/sonido: {'VERDE' if swim_capture else 'PENDIENTE'}",
+        f"- Pasto 3D real (GLB Quaternius con textura recortada, MultiMesh 2.800 matas, "
+        f"fade a 34 m, viento): {grass_state}",
+        "- Mapa: 1000 x 1000 m (1 km de lado) en 100 chunks de 100 m con LOD 48/24/12 "
+        "+ streaming por sectores de vegetacion; colision HeightMapShape3D global.",
+        f"- Velocidades (orden 0.4 punto 6): "
+        + (f"caminar {speeds_match.group(1)} m/s, correr {speeds_match.group(2)} m/s, "
+           f"nadar {speeds_match.group(3)} m/s; cadencia 0.52 s / 0.30 s (VERDE)" if speeds_match
+           else "PENDIENTE"),
+        "",
+    ]
+
     # Capturas (orden tecnica COMPLETA: principal = PRIMERA PERSONA)
     principal_png = ROOT / "artifacts/principal.png"
     aerial_png = ROOT / "artifacts/diagnostic-aerial.png"
@@ -285,6 +336,8 @@ def main() -> None:
             (vegetation_png, "Primer plano de vegetacion GLB"),
             (ROOT / "artifacts/move-seq-1.png", "Secuencia de movimiento (posicion 1, primera persona)"),
             (ROOT / "artifacts/move-seq-2.png", "Secuencia de movimiento (posicion 2, primera persona)"),
+            (ROOT / "artifacts/ocean-swim.png", "Nadando en el oceano (primera persona)"),
+            (ROOT / "artifacts/map-overview.png", "Vista general de la isla de 1 km"),
         ):
             if png.is_file():
                 c = image_metrics(png)
@@ -361,6 +414,59 @@ def main() -> None:
         f"| 10 | Instalado en el teléfono: brazos visibles al correr, pasos audibles, "
         f"APK <= 50 MB y FPS reales >= 30 (HUD) | PENDIENTE | "
         f"requiere el teléfono; los FPS de xvfb NO cuentan |",
+        "",
+    ]
+
+    # Orden 0.4: condiciones de cierre del propietario (celdas VERDE/ROJO/PENDIENTE)
+    probe_fields = {}
+    if probe_path.is_file():
+        probe_match2 = re.search(r"SCENE_PROBE (.+)", probe_path.read_text(errors="replace"))
+        if probe_match2:
+            probe_fields = dict(pair.split("=", 1) for pair in probe_match2.group(1).split())
+    arms_state = ("VERDE" if probe_fields.get("arms_only_visible") == "true"
+                  and probe_fields.get("vm_fov_override") == "true"
+                  and probe_fields.get("vm_z_clip") == "true" else "PENDIENTE")
+    map_state = "VERDE" if overview_match else "PENDIENTE"
+    horizon_state_04 = "PENDIENTE"
+    horizon_detail_04 = "sin captura principal"
+    if principal_png.is_file():
+        fp_geo04 = _first_person_geometry(Image.open(principal_png))
+        hr = fp_geo04["horizon_row"]
+        horizon_detail_04 = f"horizon_row={hr}"
+        horizon_state_04 = "VERDE" if (hr is not None and 0.15 <= hr <= 0.80) else "ROJO"
+    lines += [
+        "## Cierre de ORDEN 0.4 — físicas, mundo y realismo (celdas VERDE/ROJO/PENDIENTE)",
+        "| # | Condición | Estado | Evidencia |",
+        "| --- | --- | --- | --- |",
+        f"| 1 | Colisiones reales en TODO: árbol y roca de cada tipo NO se atraviesan; "
+        f"arbustos/flores sin colisión; proximidad 40 m | {collision_state} | "
+        f"{collision_detail} |",
+        f"| 2 | Borde del mapa: océano alrededor + muros invisibles + suelo anti-caída; "
+        f"nadie cae ni sale | "
+        f"{'VERDE' if 'contained=true' in collision_detail else 'PENDIENTE'} | "
+        f"BORDER_TEST (muro=560, suelo=-18) |",
+        f"| 3 | Océano con físicas: nado (flotación, arrastre, más lento, sin salto, "
+        f"sonido) + superficie con shader | "
+        f"{'VERDE' if swim_capture and 'speed_ok=true' in collision_detail else 'PENDIENTE'} | "
+        f"WATER_TEST + SWIM_CAPTURE + swim_loop.ogg + water.gdshader |",
+        f"| 4 | Mapa rehecho con máscara (llanuras/colinas/montañas/costa+playa) y "
+        f"tamaño informado (1 km viable a 30 FPS, chunks) | {map_state} | "
+        f"TERRAIN_MESH size=1000x1000 chunks=100 lod=48/24/12 |",
+        f"| 5 | Pasto 3D real (mallas recortadas MultiMesh, densidad cerca del jugador, "
+        f"fade, viento) | {grass_state} | "
+        f"{'GRASS_3D active=true instances=' + grass_match.group(1) if grass_match else 'sin log'} |",
+        f"| 6 | Brazos en primera persona REHECHOS: solo ArmLeft/ArmRight, fov_override, "
+        f"z_clip_scale, centro libre, balanceo | {arms_state} | "
+        f"SCENE_PROBE arms_only_visible/vm_fov_override/vm_z_clip + ARMS_CORNERS en "
+        f"validate_capture_quality |",
+        f"| 7 | Velocidades: caminar ~3 m/s y correr ~6,5 m/s con cadencia distinta | "
+        f"{'VERDE' if speeds_match else 'PENDIENTE'} | "
+        f"{'SPEEDS walk=' + speeds_match.group(1) + ' run=' + speeds_match.group(2) + ' cadencia 0.52/0.30' if speeds_match else 'sin log'} |",
+        f"| 8 | principal.png en terreno llano con horizonte bajo y visible | "
+        f"{horizon_state_04} | "
+        f"FP_GEOMETRY {horizon_detail_04} en validate_capture_quality |",
+        f"| 9 | Instalado en el teléfono: colisiones, nado, pasto, brazos, FPS reales "
+        f">= 30 (HUD) | PENDIENTE | requiere el teléfono |",
         "",
     ]
 

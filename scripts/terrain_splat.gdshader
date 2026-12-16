@@ -26,6 +26,9 @@ uniform float rock_scale = 0.4;
 // alturas que la malla y la colisión).
 uniform float min_h = -15.0;
 uniform float max_h = 15.0;
+// Orden 0.4 punto 3: costa y playa. La banda de arena usa la MISMA textura de
+// tierra con tinte de arena (0 lecturas nuevas: presupuesto sigue en 12).
+uniform float sea_level = 0.0;
 varying vec3 world_pos;
 varying vec3 world_nrm;
 
@@ -86,11 +89,21 @@ void fragment() {
     vec3 weights = vec3(grass_w, soil_w, rock_w);
     weights /= max(weights.x + weights.y + weights.z, 0.0001);
 
+    // Playa (orden 0.4 punto 3): banda entre el nivel del mar y ~2.5 m; el
+    // suelo bajo el agua pasa a arena mojada (tierra con tinte humedo).
+    float beach = (1.0 - smoothstep(1.0, 2.6, world_pos.y))
+            * smoothstep(sea_level - 0.4, sea_level + 0.6, world_pos.y);
+    float underwater = 1.0 - smoothstep(sea_level - 0.8, sea_level + 0.3, world_pos.y);
+    weights.y = max(weights.y, max(beach * 0.92, underwater * 0.85));
+    weights.x *= (1.0 - max(beach, underwater));
+    weights /= max(weights.x + weights.y + weights.z, 0.0001);
+
     // Hierba/tierra solo en pendientes bajas (los pesos ya las restringen);
     // proyección plana, sin estiramiento lateral.
     vec2 uv = world_pos.xz * texture_scale;
     vec3 grass = grade_mat(texture(grass_color, uv).rgb, 0.65, vec3(0.72, 0.95, 0.55), 0.95);
-    vec3 soil = grade_mat(texture(soil_color, uv).rgb, 0.50, vec3(1.00, 0.93, 0.82), 0.95);
+    vec3 soil = grade_mat(texture(soil_color, uv).rgb, 0.50,
+            mix(vec3(1.00, 0.93, 0.82), vec3(1.04, 0.92, 0.68), beach), 0.95);
 
     // Triplanar de roca normalizado y sin zigzag: pesos bw=pow(|n|,4) con la
     // MISMA rock_scale en los 3 ejes; la proyección superior se suprime de

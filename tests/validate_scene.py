@@ -42,9 +42,12 @@ def main() -> None:
     else:
         fields = dict(pair.split("=", 1) for pair in match.group(1).split())
         expected_true = ("player", "fp_camera", "aerial_not_current", "arms_viewmodel",
-                         "arms_mesh", "vm_viewmodel", "walk_audio", "run_audio", "hud",
-                         "mem_real", "joystick", "jump", "touch_controls", "animplayer",
-                         "heightmap", "character_mesh", "idle", "walk", "run", "ok")
+                         "arms_mesh", "arms_only_visible", "vm_fov_override",
+                         "vm_z_clip", "no_depth_test_off", "walk_audio", "run_audio",
+                         "swim_audio", "hud", "mem_real", "joystick", "jump",
+                         "touch_controls", "animplayer", "heightmap", "idle", "walk",
+                         "run", "ocean", "world_floor", "grass_field", "grass_built",
+                         "collision_manager", "ok")
         for key in expected_true:
             if fields.get(key) != "true":
                 errors.append(f"SCENE_PROBE {key}={fields.get(key)} (se esperaba true)")
@@ -59,8 +62,30 @@ def main() -> None:
                           "Player (orden tecnica COMPLETA, punto 2)")
         if fields.get("aerial_not_current") != "true":
             errors.append("La camara aerea diagnostica sigue siendo current=true")
-        if fields.get("arms_viewmodel") != "true":
-            errors.append("No existe el nodo de brazos/viewmodel (ArmsViewmodel)")
+        if fields.get("arms_only_visible") != "true":
+            errors.append("El viewmodel muestra partes prohibidas (cuerpo/cabeza/"
+                          "piernas) o falta ArmLeft/ArmRight (orden 0.4, punto 5)")
+        if fields.get("vm_fov_override") != "true":
+            errors.append("Los materiales de los brazos no tienen fov_override 50-65 "
+                          "(orden 0.4, punto 5)")
+        if fields.get("vm_z_clip") != "true":
+            errors.append("Los materiales de los brazos no tienen z_clip_scale activo")
+        if fields.get("no_depth_test_off") != "true":
+            errors.append("Un material del viewmodel usa no_depth_test (prohibido)")
+        if fields.get("swim_audio") != "true":
+            errors.append("Falta el AudioStreamPlayer de nado (SwimPlayer con stream)")
+        if fields.get("ocean") != "true":
+            errors.append("Falta el nodo Ocean (orden 0.4, punto 2)")
+        border_walls = int(fields.get("border_walls", "0"))
+        if border_walls != 4:
+            errors.append(f"border_walls={border_walls} != 4 (muros invisibles del mapa)")
+        if fields.get("grass_built") != "true":
+            errors.append("El pasto 3D (GrassField) no se construyo (orden 0.4, punto 4)")
+        if fields.get("collision_manager") != "true":
+            errors.append("Falta el CollisionManager de colisiones de proximidad")
+        props = int(fields.get("props", "0"))
+        if props <= 0:
+            errors.append("El registro de props para colisiones esta vacio (arboles/rocas)")
         if fields.get("walk_audio") != "true" or fields.get("run_audio") != "true":
             errors.append("Faltan los AudioStreamPlayer de pasos con stream asignado")
         if fields.get("mem_real") != "true":

@@ -275,8 +275,8 @@ def main() -> None:
     if "fog_mode = Environment.FOG_MODE_DEPTH" not in terrain:
         errors.append("fog_mode debe ser Environment.FOG_MODE_DEPTH")
     for prop, expected in (
-        ("fog_depth_begin", 70.0),
-        ("fog_depth_end", 380.0),
+        ("fog_depth_begin", 140.0),
+        ("fog_depth_end", 640.0),
         ("fog_depth_curve", 1.2),
         ("fog_sky_affect", 0.12),
         ("fog_aerial_perspective", 1.0),
@@ -284,7 +284,7 @@ def main() -> None:
     ):
         match = re.search(rf"{prop}\s*=\s*([0-9.]+)", terrain)
         if not match or abs(float(match.group(1)) - expected) > 0.001:
-            errors.append(f"{prop} debe ser {expected} (orden técnica punto 4)")
+            errors.append(f"{prop} debe ser {expected} (orden 0.4: mapa de 1 km con oceano)")
     if "environment.fog_light_color = Color(0.64, 0.72, 0.80)" not in terrain:
         errors.append("fog_light_color debe ser el color del horizonte (0.64, 0.72, 0.80)")
     if "sm.ground_horizon_color = Color(0.64, 0.72, 0.80)" not in terrain:
@@ -294,12 +294,12 @@ def main() -> None:
     expo_match = re.search(r"tonemap_exposure\s*=\s*([0-9.]+)", terrain)
     if not expo_match or abs(float(expo_match.group(1)) - 1.0) > 0.001:
         errors.append("tonemap_exposure debe ser 1.0")
-    main_scene = (ROOT / "Main.tscn").read_text()
-    if "far = 500.0" not in main_scene:
-        errors.append("La cámara debe tener far = 500.0")
-    size_match = re.search(r"const\s+TERRAIN_SIZE\s*:=\s*([0-9.]+)", terrain)
-    if not size_match or float(size_match.group(1)) < 300.0:
-        errors.append("TERRAIN_SIZE debe ser >= 300 m para ocultar el borde del mundo")
+    main_scene = (ROOT / "Main.tscn").read_text() + (ROOT / "scenes/Player.tscn").read_text()
+    if "far = 800.0" not in main_scene:
+        errors.append("La cámara del jugador debe tener far = 800.0 (mapa de 1 km)")
+    size_match = re.search(r"const\s+WORLD_SIZE\s*:=\s*([0-9.]+)", terrain)
+    if not size_match or float(size_match.group(1)) < 800.0:
+        errors.append("WORLD_SIZE debe ser >= 800 m (orden 0.4: 1 km de lado con llanuras)")
 
     # -------------------------------------------------------------- manifiesto
     manifest_path = ROOT / "ASSETS_MANIFEST.md"
@@ -420,6 +420,39 @@ def main() -> None:
         if step_token not in player_gd:
             errors.append(f"player.gd no reproduce {step_token} (pasos no sincronizados)")
 
+    # --------------------------------- pasto 3D real + audio de nado (orden 0.4)
+    for grass_name in ("grass_a.glb", "grass_b.glb"):
+        path = ROOT / "assets/vegetation" / grass_name
+        if not path.is_file() or path.stat().st_size < 4096:
+            errors.append(f"Falta assets/vegetation/{grass_name} (pasto 3D real, orden 0.4 punto 4)")
+            continue
+        gltf, _bin = parse_glb(path.read_bytes())
+        grass_materials = material_names(gltf)
+        if not any(n.startswith("foliage") for n in grass_materials):
+            errors.append(f"{grass_name} sin material foliage* (recorte alfa/viento)")
+        tris = count_triangles(gltf)
+        if tris > 500:
+            errors.append(f"{grass_name} excede 500 tris ({tris})")
+        print(f"GRASS_ASSET {grass_name} tris={tris} materials={','.join(grass_materials)}")
+    swim_path = ROOT / "assets/audio/swim_loop.ogg"
+    if not swim_path.is_file() or swim_path.stat().st_size < 10240:
+        errors.append("Falta assets/audio/swim_loop.ogg (sonido del estado NADAR, orden 0.4 punto 2)")
+    else:
+        magic = swim_path.read_bytes()[:4]
+        if magic != b"OggS":
+            errors.append(f"assets/audio/swim_loop.ogg no es Ogg Vorbis (magic={magic!r})")
+    if "swim_loop.ogg" not in player_tscn:
+        errors.append("assets/audio/swim_loop.ogg no está referenciado en Player.tscn (SwimPlayer)")
+    if not (ROOT / "scripts/grass_field.gd").is_file():
+        errors.append("Falta scripts/grass_field.gd (sistema de pasto 3D, orden 0.4 punto 4)")
+    if not (ROOT / "scripts/water.gdshader").is_file():
+        errors.append("Falta scripts/water.gdshader (superficie del oceano, orden 0.4 punto 2)")
+    if not (ROOT / "scripts/collision_manager.gd").is_file():
+        errors.append("Falta scripts/collision_manager.gd (colisiones de proximidad, orden 0.4 punto 1)")
+    terrain_gd = (ROOT / "scripts/terrain_world.gd").read_text()
+    if "BORDER_WALL" not in terrain_gd:
+        errors.append("terrain_world.gd sin muros invisibles BORDER_WALL (orden 0.4 punto 2)")
+
     # ------------------------------------------------- identidad propia (punto 1)
     project_godot = (ROOT / "project.godot").read_text()
     export_presets = (ROOT / "export_presets.cfg").read_text()
@@ -471,9 +504,11 @@ def main() -> None:
         stats = json.loads(stats_path.read_text())
         print(f"VEGETATION_STATS_FILE trees={stats.get('trees')} "
               f"shrubs={stats.get('shrubs')} rocks={stats.get('rocks')} "
-              f"TREE_MODELS={stats.get('TREE_MODELS')}")
+              f"grass={stats.get('grass')} TREE_MODELS={stats.get('TREE_MODELS')}")
         if stats.get("trees", 0) < 2 or stats.get("shrubs", 0) < 2 or stats.get("rocks", 0) < 3:
             errors.append("Mínimo de la orden no cubierto: 2 árboles, 2 arbustos y 3 rocas")
+        if stats.get("grass", 0) < 2:
+            errors.append("Faltan los 2 prototipos de pasto 3D real (orden 0.4 punto 4)")
         if stats.get("TREE_MODELS") != "real":
             errors.append("TREE_MODELS debe ser 'real' (GLB descargados, no primitivas)")
     else:

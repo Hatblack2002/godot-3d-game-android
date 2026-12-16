@@ -113,6 +113,26 @@ jobs:
             exit 1
           fi
 
+      # ORDEN 0.4 punto 1 y 2: colisiones reales contra un arbol y una roca de
+      # cada tipo, nado y muros invisibles del borde. Falla si el jugador
+      # atraviesa un prop, sale del mapa o cae al vacio.
+      - name: Headless collision, border and swim test (orden 0.4)
+        shell: bash
+        run: |
+          set -o pipefail
+          GODOT_BIN="./Godot_v4.8-stable_linux.x86_64" python3 tests/validate_collision.py 2>&1 | tee collision-test.log
+          if grep -qE "SCRIPT ERROR:|Parse Error:" collision-test.log; then
+            echo "Collision test reported script errors."
+            exit 1
+          fi
+          grep -q "WATER_TEST swim=true" collision-test.log
+          grep -q "BORDER_TEST .* contained=true" collision-test.log
+          N=$(grep -c "COLLISION_TEST .* blocked=true" collision-test.log || true)
+          if [ "$N" -lt 5 ]; then
+            echo "Colisiones verificados: $N de 5 (se exigen los 5 prototipos)"
+            exit 1
+          fi
+
       - name: Capture main scene with xvfb and software rendering
         shell: bash
         run: |
@@ -123,25 +143,35 @@ jobs:
             echo "Godot reported script errors while capturing the main scene."
             exit 1
           fi
-          # Orden tecnica COMPLETA, punto 5-6: principal.png es PRIMERA PERSONA
-          # con brazos al correr; la aerea solo es diagnostico.
+          # Orden tecnica COMPLETA, punto 5-6 + orden 0.4: principal.png es
+          # PRIMERA PERSONA con los DOS brazos al correr en terreno llano; la
+          # aerea solo es diagnostico; ocean-swim exige el estado NADAR.
           test -s artifacts/principal.png
           test -s artifacts/move-seq-1.png
           test -s artifacts/move-seq-2.png
+          test -s artifacts/ocean-swim.png
+          test -s artifacts/map-overview.png
           test -s artifacts/diagnostic-aerial.png
           SAVED=$(grep -c "SCREENSHOT_SAVED" capture.log || true)
-          if [ "$SAVED" -lt 8 ]; then
-            echo "Capturas guardadas: $SAVED (se exigen 8)"
+          if [ "$SAVED" -lt 10 ]; then
+            echo "Capturas guardadas: $SAVED (se exigen 10)"
             exit 1
           fi
           grep -q "FP_CAPTURE .*is_player_camera=true" capture.log
-          if ! grep -qE "ARMS_FRUSTUM left=true|ARMS_FRUSTUM right=true" capture.log; then
-            echo "ARMS_FRUSTUM sin ningun brazo en el frustum (viewmodel de brazos no visible)"
+          if ! grep -qE "ARMS_FRUSTUM left=true right=true" capture.log; then
+            echo "ARMS_FRUSTUM sin LOS DOS brazos en el frustum (orden 0.4 punto 5)"
             exit 1
           fi
           grep -q "AUDIO_STEP=run" capture.log
           grep -q "AUDIO_STEP=walk" capture.log
           grep -q "MOVE_SEQ" capture.log
+          grep -q "GRASS_3D active=true" capture.log
+          grep -q "SWIM_CAPTURE swimming=true" capture.log
+          grep -q "SWIM_STATE swimming=true" capture.log
+          grep -q "BORDER_WALL walls=4" capture.log
+          grep -q "OCEAN active=true" capture.log
+          grep -q "TERRAIN_MESH size=1000x1000" capture.log
+          grep -q "SPEEDS walk=3.0 run=6.5" capture.log
           python3 - <<'PY'
           from PIL import Image, ImageStat
           image = Image.open("artifacts/principal.png").convert("RGB")
@@ -207,6 +237,7 @@ jobs:
             capture.log
             scene-probe.log
             movement-test.log
+            collision-test.log
             ASSETS_MANIFEST.md
           if-no-files-found: error
           retention-days: 14
