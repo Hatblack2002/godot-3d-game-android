@@ -69,27 +69,21 @@ func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
         var origin: Vector3 = best["origin"]
         var scale: float = best["scale"]
         var shape_data: Dictionary = shapes.get(proto, {})
-        # Colocar al jugador a 4.5 m en terreno libre, mirando al prop.
-        var direction := Vector3(1.0, 0.0, 0.35).normalized()
-        # Umbral EXACTO por direccion: la distancia a la que se detiene la
-        # capsula depende de la extension del hull EN LA DIRECCION de
-        # aproximacion (no del radio maximo, que vale solo para el punto mas
-        # ancho de la roca). Soporte = max(dot(punto_hull_rotado, direccion)).
-        var support := 0.0
+        # Puntos del hull en espacio LOCAL del prototipo (normalizados a la
+        # altura objetivo); para arboles, radio de tronco constante.
+        var hull_points := PackedVector3Array()
+        var trunk_radius := 0.0
         if kind == "tree":
-                support = float(shape_data.get("trunk_radius", 0.3)) * scale
+                trunk_radius = float(shape_data.get("trunk_radius", 0.3)) * scale
         else:
-                var points: PackedVector3Array = shape_data.get("convex_points",
+                var raw_points: PackedVector3Array = shape_data.get("convex_points",
                         PackedVector3Array())
                 var basis := Basis(Vector3.UP, float(best["yaw"])).scaled(
                         Vector3.ONE * scale)
-                for p in points:
-                        var wp: Vector3 = basis * p
-                        var d := wp.x * direction.x + wp.z * direction.z
-                        support = maxf(support, d)
-                if support <= 0.0:
-                        support = float(shape_data.get("hull_radius", 0.5)) * scale
-        var blocked_radius := support + 0.35
+                for p in raw_points:
+                        hull_points.append(basis * p)
+        # Colocar al jugador a 4.5 m en terreno libre, mirando al prop.
+        var direction := Vector3(1.0, 0.0, 0.35).normalized()
         var start := Vector3(origin.x - direction.x * 4.5, 0.0, origin.z - direction.z * 4.5)
         var ground: float = world.call("height_at", start.x, start.z)
         start.y = ground + 0.6
@@ -101,19 +95,36 @@ func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
                 await physics_frame
         player.set("input_dir", Vector2(0.0, 1.0))
         var min_dist := INF
+        var penetrations := 0
         for frame in range(120):
                 await physics_frame
                 var flat := Vector2(player.global_position.x - origin.x,
                                 player.global_position.z - origin.z)
                 min_dist = minf(min_dist, flat.length())
+                # CRITERIO DE PENETRACION (no de distancia al origen): en cada
+                # frame, la distancia horizontal del jugador al centro debe ser
+                # >= soporte local del hull en ESA direccion + radio de capsula
+                # - tolerancia de resbalado. Resbalar ALREDEDOR es correcto;
+                # meterse dentro del volumen NO.
+                var required := 0.0
+                if flat.length() > 0.01:
+                        var u := flat.normalized()
+                        if kind == "tree":
+                                required = trunk_radius
+                        else:
+                                for p in hull_points:
+                                        required = maxf(required, absf(p.x * u.x + p.z * u.y))
+                else:
+                        required = 999.0
+                if flat.length() < required + 0.35 - 0.12:
+                        penetrations += 1
         player.set("input_dir", Vector2.ZERO)
         for frame in range(10):
                 await physics_frame
-        var min_dist_allowed := blocked_radius - 0.12
-        var crossed_center := min_dist < blocked_radius * 0.45
-        var blocked := min_dist >= min_dist_allowed and not crossed_center
-        print("COLLISION_TEST proto=%s kind=%s min_dist=%.2f blocked_radius=%.2f crossed=%s blocked=%s ok=%s" % [
-                        proto, kind, min_dist, blocked_radius,
+        var crossed_center := penetrations > 0
+        var blocked := not crossed_center
+        print("COLLISION_TEST proto=%s kind=%s min_dist=%.2f penetrations=%d crossed=%s blocked=%s ok=%s" % [
+                        proto, kind, min_dist, penetrations,
                         "true" if crossed_center else "false",
                         "true" if blocked else "false",
                         "true" if blocked else "false"])

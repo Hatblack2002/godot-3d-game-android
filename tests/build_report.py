@@ -227,14 +227,14 @@ def main() -> None:
     if collision_path.is_file():
         collision_text = collision_path.read_text(errors="replace")
         tests = re.findall(
-            r"COLLISION_TEST proto=(\S+) kind=(\S+) min_dist=([0-9.]+) blocked_radius=([0-9.]+) crossed=(\w+) blocked=(\w+)",
+            r"COLLISION_TEST proto=(\S+) kind=(\S+) min_dist=([0-9.]+) penetrations=(\d+) crossed=(\w+) blocked=(\w+)",
             collision_text)
         blocked_all = all(t[5] == "true" for t in tests)
         collision_state = "VERDE" if (len(tests) >= 5 and blocked_all
                                       and "BORDER_TEST" in collision_text and "contained=true" in collision_text
                                       and "WATER_TEST swim=true" in collision_text and "speed_ok=true" in collision_text) else "ROJO"
         collision_detail = "; ".join(
-            f"{t[0]}: min_dist={t[2]}m (bloqueo {t[3]}m)" for t in tests)
+            f"{t[0]}: min_dist={t[2]}m penetraciones={t[3]}" for t in tests)
         border_match = re.search(r"BORDER_TEST max_x=([0-9.]+) \(muro=560 cara=540\) min_y=(-?[0-9.]+) \(suelo=-18\) contained=(\w+)", collision_text)
         water_match = re.search(r"WATER_TEST swim=(\w+) speed=([0-9.]+) speed_ok=(\w+)", collision_text)
         if border_match:

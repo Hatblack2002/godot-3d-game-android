@@ -37,20 +37,18 @@ def main() -> None:
     print(output[-6000:])
     errors = []
     tests = re.findall(r"COLLISION_TEST proto=(\S+) kind=(\S+) min_dist=([0-9.]+) "
-                       r"blocked_radius=([0-9.]+) crossed=(\w+) blocked=(\w+)", output)
+                       r"penetrations=(\d+) crossed=(\w+) blocked=(\w+)", output)
     protos = {t[0] for t in tests}
     missing = REQUIRED_PROTOS - protos
     if missing:
         errors.append(f"Faltan pruebas de colision para: {sorted(missing)}")
-    for proto, kind, min_dist, blocked_radius, crossed, blocked in tests:
-        if crossed != "false":
+    for proto, kind, min_dist, penetrations, crossed, blocked in tests:
+        if int(penetrations) > 0:
             errors.append(
-                f"COLLISION_TEST {proto}: el jugador CRUZO el centro del objeto "
-                f"(min_dist={min_dist} m)")
+                f"COLLISION_TEST {proto}: el jugador PENETRA el volumen del objeto "
+                f"({penetrations} frames con penetracion, min_dist={min_dist} m)")
         if blocked != "true":
-            errors.append(
-                f"COLLISION_TEST {proto}: el jugador ATRAVIESA el objeto "
-                f"(min_dist={min_dist} < bloqueo esperado {blocked_radius})")
+            errors.append(f"COLLISION_TEST {proto}: blocked={blocked}")
     if "WATER_TEST swim=true" not in output:
         errors.append("WATER_TEST: el estado de nado no se activo en agua profunda")
     speed = re.search(r"WATER_TEST swim=\w+ speed=([0-9.]+) speed_ok=(\w+)", output)
