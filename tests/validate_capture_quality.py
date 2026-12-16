@@ -16,12 +16,15 @@
      del encuadre (filas 180-360). Alli la niebla es < ~25% (densidad 0.0042
      y terreno desde ~25 m); la firma no se puede exigir a 100 m de distancia
      donde la perspectiva atmosferica legitima lava el color.
-   - tierra (marron calido): r >= g, r-g >= 9 y r-b >= 14, >= 5%, misma mitad
-     inferior. Calibrado con la captura #56 medida: la tierra del anillo y de
-     los nucleos ocupa ~28% del tercio cercano con r-g 9-16 y r-b 14-22 (la
-     niebla azulada de la perspectiva atmosferica reduce r-b); el limon del
-     #43 medía r-g <= 5 y r-b ~ 92: queda fuera por ambos lados y la puerta
-     NEON (r>170, g>170, b<130, max 2%) es la barrera dura del amarillo.
+   - tierra (marron): r >= g >= b con calidez relativa (r-b) >= 10% de la
+     luminancia media, saturacion <= 0.50 (orden tecnica: tierra marron
+     S <= 0.50), textura minima (max-min > 8), >= 5%, misma mitad inferior.
+     Recalibrada con la captura del run #66: con los valores exactos de la
+     orden (grade_mat tierra sat 0.50, tinte 1.00/0.93/0.82) el suelo
+     renderiza marron desaturado (p.ej. 78,74,67) y la firma absoluta del
+     grade antiguo (r-g >= 9 y r-b >= 14 absolutos) lo clasificaba de gris
+     (tierra 0.1%). La puerta NEON (r>170, g>170, b<130, max 2%) sigue
+     siendo la barrera dura del amarillo limon.
    - gris (roca DESATURADA): max-min <= 28 y 200 <= r+g+b <= 520, >= 5% del
      BANDA COMPLETA (filas 120-360): la roca vive en pendientes lejanas y la
      niebla gris-neutra la conserva; su firma gris debe seguir presente.
@@ -184,13 +187,15 @@ def _material_classes(image: Image.Image) -> dict:
             mx = max(r, g, b)
             mn = min(r, g, b)
             s = r + g + b
+            mean = s / 3.0
             n_far += 1
             if near:
                 n_near += 1
             if g >= r + 12 and g >= b + 26:
                 if near:
                     counts["verde"] += 1
-            if r >= g and (r - g) >= 9 and (r - b) >= 14 and (r - b) <= 150:
+            if (r >= g and g >= b and (r - b) >= 0.10 * mean and mean >= 25
+                    and (mx - mn) <= 0.50 * mx and (mx - mn) > 8):
                 if near:
                     counts["tierra"] += 1
             if (mx - mn) <= 28 and 200 <= s <= 520:
