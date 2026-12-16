@@ -168,7 +168,7 @@ jobs:
         run: |
           python3 tests/validate_vegetation.py
 
-      - name: Export Android ARM64 release APK (gate duro: <= 50 MB)
+      - name: Export Android ARM64 release APK (gate duro, max 50 MB)
         run: |
           mkdir -p build/android
           # Keystore efimero para firmar la release; se regenera en cada run.
