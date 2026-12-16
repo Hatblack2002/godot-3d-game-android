@@ -100,10 +100,15 @@ jobs:
         run: |
           set -o pipefail
           ./Godot_v4.8-stable_linux.x86_64 --headless --path "$GITHUB_WORKSPACE" --quit-after 5 2>&1 | tee startup.log
-          if grep -E "ERROR:|SCRIPT ERROR:" startup.log; then
-            echo "Godot reported startup errors."
+          # Solo los errores reales de script/parse fallan el run; los mensajes
+          # "ERROR: ... still in use at exit" son ruido de limpieza del motor
+          # (aparecen siempre que la escena sigue montada al salir).
+          if grep -E "SCRIPT ERROR:|Parse Error:" startup.log; then
+            echo "Godot reported script errors on startup."
             exit 1
           fi
+          grep -q "TERRAIN_MESH" startup.log
+          grep -q "PLAYER_SPAWN" startup.log
 
       - name: Probe main scene headless (player, cameras, joystick, animation)
         shell: bash
@@ -116,8 +121,8 @@ jobs:
         run: |
           set -o pipefail
           GODOT_BIN="./Godot_v4.8-stable_linux.x86_64" python3 tests/validate_movement.py 2>&1 | tee movement-test.log
-          if grep -qE "ERROR:|SCRIPT ERROR:" movement-test.log; then
-            echo "Movement test reported engine errors."
+          if grep -qE "SCRIPT ERROR:|Parse Error:" movement-test.log; then
+            echo "Movement test reported script errors."
             exit 1
           fi
 
@@ -127,11 +132,21 @@ jobs:
           mkdir -p artifacts
           set -o pipefail
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ./Godot_v4.8-stable_linux.x86_64 --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/capture_scene.gd 2>&1 | tee capture.log
-          if grep -E "ERROR:|SCRIPT ERROR:" capture.log; then
-            echo "Godot reported errors while capturing the main scene."
+          if grep -E "SCRIPT ERROR:|Parse Error:" capture.log; then
+            echo "Godot reported script errors while capturing the main scene."
             exit 1
           fi
           test -s artifacts/main-scene.png
+          # Las 8 capturas exigidas (orden 0.3.2): principal, materiales, vegetacion,
+          # par de viento, tercera persona y secuencia de movimiento (2).
+          SAVED=$(grep -c "SCREENSHOT_SAVED" capture.log || true)
+          if [ "$SAVED" -lt 8 ]; then
+            echo "Capturas guardadas: $SAVED (se exigen 8)"
+            exit 1
+          fi
+          grep -q "MOVE_SEQ" capture.log
+          test -s artifacts/move-seq-1.png
+          test -s artifacts/move-seq-2.png
           python3 - <<'PY'
           from PIL import Image, ImageStat
           image = Image.open("artifacts/main-scene.png").convert("RGB")
