@@ -227,7 +227,7 @@ def main() -> None:
     if collision_path.is_file():
         collision_text = collision_path.read_text(errors="replace")
         tests = re.findall(
-            r"COLLISION_TEST proto=(\S+) kind=(\S+) min_dist=([0-9.]+) penetrations=(\d+) crossed=(\w+) blocked=(\w+)",
+            r"COLLISION_TEST proto=(\S+) kind=(\S+) min_dist=([0-9.]+) penetrations=(\d+) required_max=[0-9.]+ crossed=(\w+) blocked=(\w+)",
             collision_text)
         blocked_all = all(t[5] == "true" for t in tests)
         collision_state = "VERDE" if (len(tests) >= 5 and blocked_all

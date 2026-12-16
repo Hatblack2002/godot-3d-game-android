@@ -37,7 +37,7 @@ def main() -> None:
     print(output[-6000:])
     errors = []
     tests = re.findall(r"COLLISION_TEST proto=(\S+) kind=(\S+) min_dist=([0-9.]+) "
-                       r"penetrations=(\d+) crossed=(\w+) blocked=(\w+)", output)
+                       r"penetrations=(\d+) required_max=[0-9.]+ crossed=(\w+) blocked=(\w+)", output)
     protos = {t[0] for t in tests}
     missing = REQUIRED_PROTOS - protos
     if missing:

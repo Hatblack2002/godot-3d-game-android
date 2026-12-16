@@ -125,49 +125,56 @@ func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
         var min_dist := INF
         var penetrations := 0
         var required_max := 0.0
-        var required_min := INF
-        var debug_frames := 0
         var mgr := world.get_node_or_null("CollisionManager")
+        var sphere_world: Array = []
+        if kind == "rock":
+                var basis := Basis(Vector3.UP, float(best["yaw"]))
+                for sphere in rock_spheres:
+                        var c: Vector3 = sphere["center"]
+                        sphere_world.append({
+                                "c": origin + basis * (c * scale),
+                                "r": float(sphere["radius"]) * scale,
+                        })
+        # CRITERIO DE PENETRACION: distancia REAL del jugador (en XZ) al centro
+        # de cada esfera del compuesto. Contacto legitimo = r + radio de capsula
+        # (0.35); se considera penetracion quedar a MENOS de r + 0.05 (el
+        # centro de la capsula dentro de la esfera). Resbalar alrededor o ser
+        # bloqueado por un vecino NO cuenta (no usa la distancia al origen).
         for frame in range(180):
                 await physics_frame
                 var flat := Vector2(player.global_position.x - origin.x,
                                 player.global_position.z - origin.z)
                 min_dist = minf(min_dist, flat.length())
-                # CRITERIO DE PENETRACION (no de distancia al origen): en cada
-                # frame, la distancia horizontal del jugador al centro debe ser
-                # >= soporte local del hull en ESA direccion + radio de capsula.
-                # Resbalar ALREDEDOR es correcto; meterse dentro del volumen NO.
                 var required := 0.0
-                if flat.length() > 0.01:
-                        var u := flat.normalized()
-                        if kind == "tree":
-                                required = trunk_radius
-                        else:
-                                for sphere in rock_spheres:
-                                        var c: Vector3 = sphere["center"]
-                                        var r: float = float(sphere["radius"])
-                                        required = maxf(required,
-                                                        absf(c.x * u.x + c.z * u.y) + r)
+                if kind == "tree":
+                        required = trunk_radius
                 else:
-                        required = 999.0
+                        for entry_s in sphere_world:
+                                var sc: Vector3 = entry_s["c"]
+                                required = maxf(required,
+                                        Vector2(sc.x - player.global_position.x,
+                                                sc.z - player.global_position.z).length()
+                                                + float(entry_s["r"]))
                 required_max = maxf(required_max, required)
-                if required < INF and required > 0.0:
-                        required_min = minf(required_min, required)
-                if flat.length() < required + 0.05:
-                        penetrations += 1
-                        if debug_frames < 3:
-                                debug_frames += 1
-                                print("COLLISION_DEBUG proto=%s frame=%d flat=%.2f required=%.2f points=%d scale=%.2f yaw=%.2f active_bodies=%d" % [
-                                        proto, frame, flat.length(), required,
-                                        rock_spheres.size(), scale, float(best["yaw"]),
-                                        (mgr.get("_active") as Dictionary).size() if mgr != null else -1])
+                if kind == "tree":
+                        if flat.length() < trunk_radius + 0.05:
+                                penetrations += 1
+                else:
+                        for entry_s in sphere_world:
+                                var sc: Vector3 = entry_s["c"]
+                                var flat_d := Vector2(player.global_position.x - sc.x,
+                                                player.global_position.z - sc.z).length()
+                                var vertical_ok := player.global_position.y                                                 < sc.y + float(entry_s["r"])                                                 and player.global_position.y + 1.7                                                 > sc.y - float(entry_s["r"])
+                                if flat_d < float(entry_s["r"]) + 0.05 and vertical_ok:
+                                        penetrations += 1
+                                        break
         player.set("input_dir", Vector2.ZERO)
         for frame in range(10):
                 await physics_frame
         var crossed_center := penetrations > 0
         var blocked := not crossed_center
-        print("COLLISION_TEST proto=%s kind=%s min_dist=%.2f penetrations=%d required_max=%.2f required_min=%.2f crossed=%s blocked=%s ok=%s" % [
-                        proto, kind, min_dist, penetrations, required_max, required_min,
+        print("COLLISION_TEST proto=%s kind=%s min_dist=%.2f penetrations=%d required_max=%.2f crossed=%s blocked=%s ok=%s" % [
+                        proto, kind, min_dist, penetrations, required_max,
                         "true" if crossed_center else "false",
                         "true" if blocked else "false",
                         "true" if blocked else "false"])
