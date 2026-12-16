@@ -18,7 +18,7 @@ const GRASS_RADIUS := 34.0
 const GRASS_COUNT := 2800
 const RESCATTER_DISTANCE := 9.0
 const FADE_START_RATIO := 0.55
-const MIN_HEIGHT := 1.8   # no en playa ni bajo el agua
+const MIN_HEIGHT := 1.2   # no en la arena mojada ni bajo el agua
 const MAX_SLOPE := 30.0
 const SPECIES := [
         {"file": "grass_a.glb", "share": 0.60, "height": 1.1, "seed": 777001},

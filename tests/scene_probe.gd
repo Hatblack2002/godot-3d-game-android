@@ -112,7 +112,9 @@ func _probe() -> void:
     var border_parent := world.get_node_or_null("BorderWalls")
     if border_parent != null:
         for child in border_parent.get_children():
-            if child.name == "InvisibleWall" and child is StaticBody3D:
+            # Por tipo: Godot renombra hermanos duplicados (InvisibleWall,
+            # @StaticBody3D@2...) asi que NO se filtra por nombre.
+            if child is StaticBody3D:
                 border_walls += 1
     world_floor = _find_node(world, func(n: Node) -> bool:
         return n is StaticBody3D and n.name == "WorldFloor") != null

@@ -29,16 +29,16 @@ const WIND_STRENGTH := 0.10
 # campo, proto, cantidad, altura_min, altura_max, pendiente_max, var_escala,
 # semilla, sombras, altura_objetivo_m, registro_de_colision.
 const FIELDS := [
-        ["Pines", "glb:tree_b", 210, 4.0, 30.0, 30.0, 0.30, 12345, true, 8.5, "tree"],
-        ["BroadleafTrees", "glb:tree_a", 170, 2.5, 14.0, 26.0, 0.30, 23456, true, 7.0, "tree"],
-        ["ShrubsA", "glb:shrub_a", 260, 2.0, 28.0, 34.0, 0.40, 34567, false, 1.4, ""],
-        ["ShrubsB", "glb:shrub_b", 240, 2.0, 26.0, 30.0, 0.40, 45678, false, 1.3, ""],
+        ["Pines", "glb:tree_b", 210, 3.5, 34.0, 30.0, 0.30, 12345, true, 8.5, "tree"],
+        ["BroadleafTrees", "glb:tree_a", 170, 2.2, 14.0, 26.0, 0.30, 23456, true, 7.0, "tree"],
+        ["ShrubsA", "glb:shrub_a", 260, 1.8, 28.0, 34.0, 0.40, 34567, false, 1.4, ""],
+        ["ShrubsB", "glb:shrub_b", 240, 1.8, 26.0, 30.0, 0.40, 45678, false, 1.3, ""],
         ["RocksA", "glb:rock_a", 130, 0.7, 40.0, 85.0, 0.35, 54321, true, 1.5, "rock"],
         ["RocksB", "glb:rock_b", 130, 0.7, 40.0, 85.0, 0.35, 65432, true, 1.4, "rock"],
         ["RocksC", "glb:rock_c", 130, 0.7, 40.0, 80.0, 0.35, 76543, true, 1.6, "rock"],
-        ["FlowersWhite", "proto:FlowerWhite", 320, 2.0, 9.0, 18.0, 0.45, 87654, false, 1.0, ""],
-        ["FlowersYellow", "proto:FlowerYellow", 260, 2.0, 9.0, 18.0, 0.45, 97654, false, 1.0, ""],
-        ["FlowersRed", "proto:FlowerRed", 220, 2.0, 9.0, 18.0, 0.45, 98765, false, 1.0, ""],
+        ["FlowersWhite", "proto:FlowerWhite", 320, 1.8, 9.0, 18.0, 0.45, 87654, false, 1.0, ""],
+        ["FlowersYellow", "proto:FlowerYellow", 260, 1.8, 9.0, 18.0, 0.45, 97654, false, 1.0, ""],
+        ["FlowersRed", "proto:FlowerRed", 220, 1.8, 9.0, 18.0, 0.45, 98765, false, 1.0, ""],
 ]
 
 var world: Node3D
@@ -360,19 +360,17 @@ func _build_field(field: Array, prototype: Dictionary) -> void:
                 push_error("Prototipo sin malla fusionada: " + field_name)
                 return
         # Malla de posiciones determinista: rejilla global con jitter (misma
-        # semilla -> mismas instancias en cada build).
+        # semilla -> mismas instancias en cada build). Se aceptan TODOS los
+        # candidatos que cumplen las reglas y luego se toma un subconjunto
+        # UNIFORME (si hay mas que el objetivo): tomar los primeros N amontonaba
+        # las instancias en la franja norte del barrido (defecto del run 90).
         var cells := int(ceil(sqrt(float(amount) * 1.6)))
         var spacing := _spacing_of(cells)
         var rng := RandomNumberGenerator.new()
         rng.seed = seed_value
-        var per_sector_count: Dictionary = {}
-        var placed := 0
+        var accepted: Array = []
         for gz in range(cells):
-                if placed >= amount:
-                        break
                 for gx in range(cells):
-                        if placed >= amount:
-                                break
                         var px := -HALF_WORLD + (float(gx) + 0.5) * spacing + rng.randf_range(-0.45, 0.45) * spacing
                         var pz := -HALF_WORLD + (float(gz) + 0.5) * spacing + rng.randf_range(-0.45, 0.45) * spacing
                         var h := world_height(px, pz)
@@ -386,32 +384,49 @@ func _build_field(field: Array, prototype: Dictionary) -> void:
                                 continue
                         if world_slope(px, pz) > max_slope:
                                 continue
-                        var scale := 1.0 + rng.randf_range(-0.5, 0.5) * scale_variation
-                        var yaw := rng.randf_range(0.0, TAU)
-                        var xform := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale),
-                                        Vector3(px, h, pz))
-                        var sector_key := _sector_key_of(px, pz)
-                        if not per_sector_count.has(sector_key):
-                                per_sector_count[sector_key] = 0
-                        per_sector_count[sector_key] = int(per_sector_count[sector_key]) + 1
-                        # Transformaciones almacenadas por campo para crear los MultiMesh.
-                        if not _transforms.has(field_name):
-                                _transforms[field_name] = {}
-                        if not _transforms[field_name].has(sector_key):
-                                _transforms[field_name][sector_key] = []
-                        (_transforms[field_name][sector_key] as Array).append(xform)
-                        placed += 1
-                        if register_kind != "":
-                                props_registry.append({
-                                        "kind": register_kind,
-                                        "proto": spec_of(field_name),
-                                        "origin": Vector3(px, h, pz),
-                                        "yaw": yaw,
-                                        "scale": scale,
-                                })
+                        accepted.append({
+                                "px": px, "pz": pz, "h": h,
+                                "scale": 1.0 + rng.randf_range(-0.5, 0.5) * scale_variation,
+                                "yaw": rng.randf_range(0.0, TAU),
+                        })
+        var take := mini(accepted.size(), amount)
+        var stride := maxf(1.0, float(accepted.size()) / float(take))
+        var index_f := 0.0
+        var per_sector_count: Dictionary = {}
+        var placed := 0
+        for k in range(take):
+                var candidate: Dictionary = accepted[int(index_f)]
+                index_f += stride
+                var px: float = candidate["px"]
+                var pz: float = candidate["pz"]
+                var h: float = candidate["h"]
+                var scale: float = candidate["scale"]
+                var yaw: float = candidate["yaw"]
+                var xform := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale),
+                                Vector3(px, h, pz))
+                var sector_key := _sector_key_of(px, pz)
+                if not per_sector_count.has(sector_key):
+                        per_sector_count[sector_key] = 0
+                per_sector_count[sector_key] = int(per_sector_count[sector_key]) + 1
+                # Transformaciones almacenadas por campo para crear los MultiMesh.
+                if not _transforms.has(field_name):
+                        _transforms[field_name] = {}
+                if not _transforms[field_name].has(sector_key):
+                        _transforms[field_name][sector_key] = []
+                (_transforms[field_name][sector_key] as Array).append(xform)
+                placed += 1
+                if register_kind != "":
+                        props_registry.append({
+                                "kind": register_kind,
+                                "proto": spec_of(field_name),
+                                "origin": Vector3(px, h, pz),
+                                "yaw": yaw,
+                                "scale": scale,
+                        })
         _counts[field_name] = placed
         _create_sector_multimeshes(field_name, mesh, shadows)
-        print("FIELD_BUILT field=%s placed=%d sectors=%d" % [field_name.to_lower(), placed, per_sector_count.size()])
+        print("FIELD_BUILT field=%s placed=%d candidates=%d sectors=%d" % [
+                        field_name.to_lower(), placed, accepted.size(), per_sector_count.size()])
 
 
 var _transforms: Dictionary = {}

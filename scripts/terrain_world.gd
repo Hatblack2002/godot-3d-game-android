@@ -113,8 +113,11 @@ func _raw_height(x: float, z: float) -> float:
         var land_h := plains + hills + mountains
         if land_h < 0.0:
                 land_h *= 0.25
-        # Playa: banda aplanada junto al nivel del mar (costa caminable).
-        var beach_t := smoothstep(3.4, 0.9, land_h)
+        # Playa: banda aplanada SOLO junto a la costa (r > ~200 m). El interior de
+        # las llanuras conserva su altura natural (0 a 4 m) para que haya tierra
+        # media y montes donde vivir para la vegetación (defecto detectado en el
+        # run 90: el aplanado arrastraba TODAS las llanuras a ~1.5 m).
+        var beach_t := smoothstep(3.4, 0.9, land_h) * smoothstep(0.40, 0.58, r)
         land_h = lerp(land_h, 1.5, beach_t * 0.75)
         land_h *= land_mask
         # Fondo oceánico con pendiente suave hacia -15 m.

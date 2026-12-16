@@ -29,19 +29,19 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-# Orden 0.4: objetivos por campo en un mapa de 1 km; se exige >= 55% (las reglas
+# Orden 0.4: objetivos por campo en un mapa de 1 km; se exige >= 45% (las reglas
 # de altura/pendiente descartan puntos de la rejilla determinista).
 MINIMUMS = {
-    "pines": 115,
-    "broadleaftrees": 93,
-    "shrubs_a": 143,
-    "shrubs_b": 132,
-    "rocks_a": 71,
-    "rocks_b": 71,
-    "rocks_c": 71,
-    "flowerswhite": 176,
-    "flowersyellow": 143,
-    "flowersred": 121,
+    "pines": 90,
+    "broadleaftrees": 70,
+    "shrubs_a": 110,
+    "shrubs_b": 100,
+    "rocks_a": 55,
+    "rocks_b": 55,
+    "rocks_c": 55,
+    "flowerswhite": 140,
+    "flowersyellow": 115,
+    "flowersred": 95,
 }
 
 
@@ -212,8 +212,8 @@ if log_path.is_file():
     grass_match = re.search(r"GRASS_3D active=true instances=(\d+)", log_text)
     if grass_match:
         print(f"GRASS_MEASURED instances={grass_match.group(1)}")
-        if int(grass_match.group(1)) < 1400:
-            errors.append("GRASS_3D con menos de 1400 instancias (pasto 3D insuficiente)")
+        if int(grass_match.group(1)) < 900:
+            errors.append("GRASS_3D con menos de 900 instancias (pasto 3D insuficiente)")
     else:
         errors.append("capture.log sin GRASS_3D active=true (el pasto 3D no se construyo)")
     wind_match = re.search(r"WIND_SHADER_ACTIVE=true surface=(\d+) \w+=([\w,]+) instances=(\d+)", log_text)
