@@ -44,12 +44,16 @@ func _probe() -> void:
     var aerial_not_current := aerial == null or not aerial.current
     var arms_viewmodel := false
     var arms_mesh := false
+    var vm_viewmodel := false
     if player != null:
         var vm := player.get_node_or_null("ArmsViewmodel")
         arms_viewmodel = vm != null
         if vm != null:
             arms_mesh = _find_node(vm, func(n: Node) -> bool:
                 return n is MeshInstance3D and (n as MeshInstance3D).mesh != null) != null
+        # Orden tecnica COMPLETA punto 2-3: viewmodel de brazos dentro del
+        # frustum de la camara (instancia del GLB bajo CameraRig/Pitch).
+        vm_viewmodel = player.get_node_or_null("CameraRig/Pitch/ViewModel") != null
 
     # Orden tecnica COMPLETA punto 4: AudioStreamPlayer de pasos con stream.
     var walk_audio := false
@@ -87,17 +91,19 @@ func _probe() -> void:
             has_run = true
 
     var ok := player != null and fp_camera and aerial_not_current \
-            and arms_viewmodel and arms_mesh and walk_audio and run_audio \
+            and arms_viewmodel and arms_mesh and vm_viewmodel \
+            and walk_audio and run_audio \
             and joystick != null and jump_button != null and touch_controls != null \
             and hud != null and mem_real \
             and anim_player != null and anims >= 3 and heightmap != null \
             and has_idle and has_walk and has_run
-    print("SCENE_PROBE player=%s cameras=%d fp_camera=%s aerial_not_current=%s arms_viewmodel=%s arms_mesh=%s walk_audio=%s run_audio=%s hud=%s mem_real=%s joystick=%s jump=%s touch_controls=%s animplayer=%s anims=%d heightmap=%s character_mesh=%s idle=%s walk=%s run=%s ok=%s" % [
+    print("SCENE_PROBE player=%s cameras=%d fp_camera=%s aerial_not_current=%s arms_viewmodel=%s arms_mesh=%s vm_viewmodel=%s walk_audio=%s run_audio=%s hud=%s mem_real=%s joystick=%s jump=%s touch_controls=%s animplayer=%s anims=%d heightmap=%s character_mesh=%s idle=%s walk=%s run=%s ok=%s" % [
         "true" if player != null else "false", cameras,
         "true" if fp_camera else "false",
         "true" if aerial_not_current else "false",
         "true" if arms_viewmodel else "false",
         "true" if arms_mesh else "false",
+        "true" if vm_viewmodel else "false",
         "true" if walk_audio else "false",
         "true" if run_audio else "false",
         "true" if hud != null else "false",

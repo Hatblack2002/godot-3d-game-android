@@ -43,10 +43,11 @@ const KEPT_PARTS := ["Knight_ArmLeft", "Knight_ArmRight", "Knight_Body",
 
 @onready var camera: Camera3D = $CameraRig/Pitch/Camera3D
 @onready var pitch_node: Node3D = $CameraRig/Pitch
+@onready var view_model: Node3D = $CameraRig/Pitch/ViewModel
 @onready var walk_steps: AudioStreamPlayer = $WalkStepPlayer
 @onready var run_steps: AudioStreamPlayer = $RunStepPlayer
 
-var _animation_player: AnimationPlayer
+var _animation_players: Array[AnimationPlayer] = []
 var _idle_anim := ""
 var _walk_anim := ""
 var _run_anim := ""
@@ -80,23 +81,33 @@ func _ready() -> void:
 
 
 func _setup_visual() -> void:
-        # Normaliza la altura del GLB a ~1.8 m y oculta las partes que tapan la
-        # vista en primera persona (cabeza/casco/capa/armas).
-        var visual := $ArmsViewmodel
-        var height := _measure_height(visual)
-        var applied := 1.0
-        if height > 0.1:
-                applied = target_height / height
-                visual.scale = Vector3(applied, applied, applied)
+        # Normaliza la altura del GLB a ~1.8 m en las DOS instancias (cuerpo real
+        # y viewmodel fijado a la camara) y oculta las partes que tapan la vista
+        # en primera persona (cabeza/casco/capa/armas).
+        var body_height := _normalize($ArmsViewmodel)
+        var vm_height := _normalize(view_model)
         _hidden_count = 0
-        for mesh in _collect_meshes(visual):
-                for part in HIDDEN_PARTS:
-                        if String(mesh.name).begins_with(part):
-                                mesh.visible = false
-                                _hidden_count += 1
-                                break
-        print("PLAYER_MODEL native_height=%.2f scale=%.2f target=%.1f" % [
-                height, applied, target_height])
+        for visual in ($ArmsViewmodel as Node3D, view_model):
+                for mesh in _collect_meshes(visual):
+                        for part in HIDDEN_PARTS:
+                                if String(mesh.name).begins_with(part):
+                                        mesh.visible = false
+                                        _hidden_count += 1
+                                        break
+        # El viewmodel fijado a la camara no proyecta sombra (evita una sombra
+        # flotante delante del jugador) y se dibuja siempre encima de la escena.
+        for mesh in _collect_meshes(view_model):
+                mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+                mesh.extra_cull_margin = 8.0
+        print("PLAYER_MODEL body native_height=%.2f vm native_height=%.2f scale=%.2f target=%.1f" % [
+                body_height, vm_height, view_model.scale.x, target_height])
+
+
+func _normalize(visual: Node3D) -> float:
+        var height := _measure_height(visual)
+        if height > 0.1:
+                visual.scale = Vector3.ONE * (target_height / height)
+        return height
 
 
 func _collect_meshes(node: Node) -> Array[MeshInstance3D]:
@@ -139,12 +150,13 @@ func _measure_height(node: Node3D) -> float:
 
 
 func _setup_animation() -> void:
-        _animation_player = _find_animation_player(self)
-        if _animation_player == null:
+        # Hay DOS AnimationPlayers (cuerpo real + viewmodel de camara): ambos
+        # reproducen SIEMPRE el mismo clip pregrabado del GLB (nada procedural).
+        _collect_animation_players(self, _animation_players)
+        if _animation_players.is_empty():
                 push_error("Player sin AnimationPlayer (GLB animado no encontrado)")
                 return
-        # KayKit trae nombres estables: Idle / Walking_A / Running_A (+ saltos).
-        var names := _animation_player.get_animation_list()
+        var names := _animation_players[0].get_animation_list()
         for anim_name in names:
                 var lower := String(anim_name).to_lower()
                 if _idle_anim == "" and lower.begins_with("idle"):
@@ -162,19 +174,18 @@ func _setup_animation() -> void:
                 _walk_anim = _idle_anim if _run_anim != "" else names[0]
         if _run_anim == "":
                 _run_anim = _walk_anim
-        print("PLAYER_ANIMS idle=%s walk=%s run=%s (total=%d)" % [
-                _idle_anim, _walk_anim, _run_anim, names.size()])
-        _animation_player.play(_idle_anim)
+        print("PLAYER_ANIMS idle=%s walk=%s run=%s (total=%d players=%d)" % [
+                _idle_anim, _walk_anim, _run_anim, names.size(), _animation_players.size()])
+        _animation_players[0].play(_idle_anim)
+        for index in range(1, _animation_players.size()):
+                _animation_players[index].play(_idle_anim)
 
 
-func _find_animation_player(node: Node) -> AnimationPlayer:
+func _collect_animation_players(node: Node, out: Array[AnimationPlayer]) -> void:
         if node is AnimationPlayer:
-                return node
+                out.append(node)
         for child in node.get_children():
-                var found := _find_animation_player(child)
-                if found != null:
-                        return found
-        return null
+                _collect_animation_players(child, out)
 
 
 func _physics_process(delta: float) -> void:
@@ -204,7 +215,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_animation() -> void:
-        if _animation_player == null:
+        if _animation_players.is_empty():
                 return
         var desired := _idle_anim
         if input_dir.length() >= 0.8:
@@ -214,7 +225,8 @@ func _update_animation() -> void:
         if desired == _last_anim:
                 return
         _last_anim = desired
-        _animation_player.play(desired)
+        for player in _animation_players:
+                player.play(desired)
 
 
 func _update_steps(delta: float) -> void:

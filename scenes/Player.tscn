@@ -33,6 +33,11 @@ fov = 75.0
 near = 0.05
 far = 500.0
 
+[node name="ViewModel" type="Node3D" parent="CameraRig/Pitch"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.55, -1.7)
+
+[node name="Character" parent="CameraRig/Pitch/ViewModel" instance=ExtResource("2")]
+
 [node name="WalkStepPlayer" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("3")
 volume_db = -4.0

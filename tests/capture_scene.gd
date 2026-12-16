@@ -66,6 +66,13 @@ func _capture_main_scene() -> void:
         return
 
     var skeleton := _find_skeleton(player)
+    # El viewmodel fijado a la camara es el que garantiza brazos en el frustum;
+    # su esqueleto tiene prioridad sobre el del cuerpo real.
+    var vm_character := player.get_node_or_null("CameraRig/Pitch/ViewModel/Character")
+    if vm_character != null:
+        var vm_skeleton := _find_skeleton(vm_character)
+        if vm_skeleton != null:
+            skeleton = vm_skeleton
 
     # ------------------------------------------------------------------
     # 2) Correr (joystick simulado al maximo): brazos en movimiento + pasos.

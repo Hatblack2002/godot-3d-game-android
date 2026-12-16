@@ -42,8 +42,8 @@ def main() -> None:
     else:
         fields = dict(pair.split("=", 1) for pair in match.group(1).split())
         expected_true = ("player", "fp_camera", "aerial_not_current", "arms_viewmodel",
-                         "arms_mesh", "walk_audio", "run_audio", "hud", "mem_real",
-                         "joystick", "jump", "touch_controls", "animplayer",
+                         "arms_mesh", "vm_viewmodel", "walk_audio", "run_audio", "hud",
+                         "mem_real", "joystick", "jump", "touch_controls", "animplayer",
                          "heightmap", "character_mesh", "idle", "walk", "run", "ok")
         for key in expected_true:
             if fields.get(key) != "true":
