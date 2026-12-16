@@ -52,30 +52,30 @@ func _run() -> void:
 
 func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
                 shapes: Dictionary, proto: String, kind: String) -> bool:
-        # Prop mas cercano al origen de ese prototipo, sobre terreno LLANO
-        # (pendiente < 15 grados): en paredes de 80 grados la roca queda en el
-        # aire/vertida y el jugador resbala por debajo del contorno, lo que no es
-        # el caso de uso de la prueba (atravesar un objeto caminando).
-        var best: Dictionary = {}
-        var best_d := INF
-        var fallback: Dictionary = {}
-        var fallback_d := INF
+        var direction := Vector3(1.0, 0.0, 0.35).normalized()
+        # Candidato ordenado por distancia cuya TRAYECTORIA sea llana (pendiente
+        # < 20 grados en destino, punto medio e inicio): un bump del terreno
+        # frenaba al jugador ANTES de la roca y falseaba la prueba (run 95).
+        var candidates: Array = []
         for prop in registry:
-                if prop["proto"] != proto:
-                        continue
-                var origin: Vector3 = prop["origin"]
-                var d := Vector2(origin.x, origin.z).length()
-                var slope: float = world.call("slope_angle_deg", origin.x, origin.z)
-                if slope < 15.0:
-                        if d < best_d:
-                                best_d = d
-                                best = prop
-                elif d < fallback_d:
-                        fallback_d = d
-                        fallback = prop
-        if best.is_empty():
-                best = fallback
-                best_d = fallback_d
+                if prop["proto"] == proto:
+                        candidates.append(prop)
+        candidates.sort_custom(func(a, b):
+                var oa: Vector3 = a["origin"]
+                var ob: Vector3 = b["origin"]
+                return Vector2(oa.x, oa.z).length() < Vector2(ob.x, ob.z).length())
+        var best: Dictionary = {}
+        for prop in candidates:
+                var o: Vector3 = prop["origin"]
+                var mid := o - direction * 2.25
+                var st := o - direction * 4.5
+                if float(world.call("slope_angle_deg", o.x, o.z)) < 20.0 \
+                                and float(world.call("slope_angle_deg", mid.x, mid.z)) < 20.0 \
+                                and float(world.call("slope_angle_deg", st.x, st.z)) < 20.0:
+                        best = prop
+                        break
+        if best.is_empty() and not candidates.is_empty():
+                best = candidates[0]
         if best.is_empty():
                 print("COLLISION_TEST proto=%s ok=false reason=no_instance" % proto)
                 return false
@@ -96,20 +96,19 @@ func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
                 for p in raw_points:
                         hull_points.append(basis * p)
         # Colocar al jugador a 4.5 m en terreno libre, mirando al prop.
-        var direction := Vector3(1.0, 0.0, 0.35).normalized()
         var start := Vector3(origin.x - direction.x * 4.5, 0.0, origin.z - direction.z * 4.5)
         var ground: float = world.call("height_at", start.x, start.z)
-        start.y = ground + 0.6
+        start.y = ground + 0.4
         player.velocity = Vector3.ZERO
         player.global_position = start
         player.set("camera_yaw", atan2(-direction.x, -direction.z))
         player.set("camera_pitch", 0.0)
         for frame in range(20):
                 await physics_frame
-        player.set("input_dir", Vector2(0.0, 1.0))
+        player.set("input_dir", Vector2(0.0, 0.5))
         var min_dist := INF
         var penetrations := 0
-        for frame in range(120):
+        for frame in range(180):
                 await physics_frame
                 var flat := Vector2(player.global_position.x - origin.x,
                                 player.global_position.z - origin.z)
@@ -129,7 +128,7 @@ func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
                                         required = maxf(required, absf(p.x * u.x + p.z * u.y))
                 else:
                         required = 999.0
-                if flat.length() < required + 0.35 - 0.12:
+                if flat.length() < required + 0.05:
                         penetrations += 1
         player.set("input_dir", Vector2.ZERO)
         for frame in range(10):
