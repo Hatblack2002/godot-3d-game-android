@@ -9,6 +9,7 @@ if/else que pueden ejecutarse, y falla si el peor caso real excede el límite.
 """
 from pathlib import Path
 import hashlib
+import json
 import re
 import sys
 
@@ -170,10 +171,13 @@ def main() -> None:
         "grass_orm",
         "soil_orm",
         "rock_orm",
-        "tri_sample",
-        "detail_noise",
-        "vnoise",
-        "grade(",
+        "detail_tex",
+        "macro_noise",
+        "grade_mat(",
+        "rock_scale",
+        "smoothstep(0.70, 0.88, alt)",
+        "smoothstep(0.78, 0.92, 1.0 - alt)",
+        "smoothstep(0.30, 0.45, alt)",
     ):
         if token not in shader_text:
             errors.append(f"Shader sin el token requerido: {token}")
@@ -181,22 +185,38 @@ def main() -> None:
         errors.append("El culling de caras traseras no está restaurado")
     if "cull_disabled" in shader_text:
         errors.append("cull_disabled no está permitido como solución permanente")
+    if re.search(r"NoiseTexture2D\.new\(\)|NoiseTexture\.new\(\)", terrain):
+        errors.append("NoiseTexture2D prohibida: el ruido debe ser textura real CC0 descargada")
+
+    # Orden técnica punto 4: niebla por profundidad exacta (FOG_MODE_DEPTH) y
+    # cielo sin banda gris (ground_horizon == horizonte == niebla).
     if "fog_enabled = true" not in terrain:
         errors.append("La niebla no está activada")
-    fog_match = re.search(r"fog_density\s*=\s*([0-9.]+)", terrain)
-    if not fog_match or float(fog_match.group(1)) < 0.004:
-        errors.append(
-            "fog_density debe ser >= 0.004 para fundir el borde del mundo con el horizonte"
-        )
-    fog_color_match = re.search(r"fog_light_color\s*=\s*horizon_color", terrain)
-    if not fog_color_match:
-        errors.append("fog_light_color debe igualar el color del horizonte del cielo")
-    sky_match = re.search(r"fog_sky_affect\s*=\s*([0-9.]+)", terrain)
-    if not sky_match or float(sky_match.group(1)) < 0.15:
-        errors.append(
-            "fog_sky_affect debe ser >= 0.15 para fundir cielo y terreno sin "
-            "convertir el cielo entero en niebla (build #47: 0.60 dio sky_total 0%)"
-        )
+    if "fog_mode = Environment.FOG_MODE_DEPTH" not in terrain:
+        errors.append("fog_mode debe ser Environment.FOG_MODE_DEPTH")
+    for prop, expected in (
+        ("fog_depth_begin", 70.0),
+        ("fog_depth_end", 380.0),
+        ("fog_depth_curve", 1.2),
+        ("fog_sky_affect", 0.12),
+        ("fog_aerial_perspective", 1.0),
+        ("fog_light_energy", 1.0),
+    ):
+        match = re.search(rf"{prop}\s*=\s*([0-9.]+)", terrain)
+        if not match or abs(float(match.group(1)) - expected) > 0.001:
+            errors.append(f"{prop} debe ser {expected} (orden técnica punto 4)")
+    if "environment.fog_light_color = Color(0.64, 0.72, 0.80)" not in terrain:
+        errors.append("fog_light_color debe ser el color del horizonte (0.64, 0.72, 0.80)")
+    if "sm.ground_horizon_color = Color(0.64, 0.72, 0.80)" not in terrain:
+        errors.append("ground_horizon_color debe igualar el horizonte (sin banda gris)")
+    if "TONE_MAPPER_FILMIC" not in terrain:
+        errors.append("tonemap FILMIC requerido")
+    expo_match = re.search(r"tonemap_exposure\s*=\s*([0-9.]+)", terrain)
+    if not expo_match or abs(float(expo_match.group(1)) - 1.0) > 0.001:
+        errors.append("tonemap_exposure debe ser 1.0")
+    main_scene = (ROOT / "Main.tscn").read_text()
+    if "far = 500.0" not in main_scene:
+        errors.append("La cámara debe tener far = 500.0")
     size_match = re.search(r"const\s+TERRAIN_SIZE\s*:=\s*([0-9.]+)", terrain)
     if not size_match or float(size_match.group(1)) < 300.0:
         errors.append("TERRAIN_SIZE debe ser >= 300 m para ocultar el borde del mundo")
@@ -208,8 +228,10 @@ def main() -> None:
     if manifest_path.is_file():
         manifest_text = manifest_path.read_text()
     texture_count = 0
-    for asset_id in ("Grass001", "Ground048", "Rock063"):
+    for asset_id in ("Grass001", "Ground048", "Rock063", "Ground037", "Ground014"):
         for map_name in ("Color", "ORM"):
+            if asset_id in ("Ground037", "Ground014") and map_name == "ORM":
+                continue  # ruido: solo mapa Color
             path = ROOT / "assets/ambientcg" / asset_id / f"{asset_id}_{map_name}.jpg"
             if not path.is_file():
                 errors.append(f"Falta el mapa {path.relative_to(ROOT)}")
@@ -265,6 +287,65 @@ def main() -> None:
                 f"Rock063 Color medio saturación {sat:.2f} > 0.75: albedo de roca "
                 "inaceptable incluso antes del grade() del shader"
             )
+
+    # ------------------------------------------------------------------
+    # Vegetación y personaje GLB reales (orden técnica, punto 1): presupuestos
+    # de triángulos, separación trunk/foliage en árboles, SHA256 en manifiesto
+    # y animación del personaje. La herramienta de descarga vive en tools/.
+    # ------------------------------------------------------------------
+    sys.path.insert(0, str(ROOT / "tools"))
+    from download_vegetation import count_triangles, material_names, parse_glb
+
+    budgets = {"tree": 6000, "shrub": 2000, "rock": 1500}
+    expected_assets = {
+        "tree_a.glb": "tree", "tree_b.glb": "tree",
+        "shrub_a.glb": "shrub", "shrub_b.glb": "shrub",
+        "rock_a.glb": "rock", "rock_b.glb": "rock", "rock_c.glb": "rock",
+    }
+    for file_name, kind in expected_assets.items():
+        path = ROOT / "assets/vegetation" / file_name
+        if not path.is_file() or path.stat().st_size < 1024:
+            errors.append(f"Falta el GLB de vegetación {path.relative_to(ROOT)} "
+                          "(la descarga CI falló o se ejecutó antes)")
+            continue
+        gltf, _bin = parse_glb(path.read_bytes())
+        tris = count_triangles(gltf)
+        names = material_names(gltf)
+        print(f"VEGETATION_GLB {file_name} kind={kind} triangles={tris} materials={names}")
+        if tris > budgets[kind]:
+            errors.append(f"{file_name}: {tris} tris exceden el presupuesto {budgets[kind]}")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if manifest_text and digest not in manifest_text:
+            errors.append(f"SHA256 de {file_name} no está en ASSETS_MANIFEST.md")
+        if kind == "tree":
+            has_trunk = any(n.startswith("trunk") for n in names)
+            has_foliage = any(n.startswith("foliage") for n in names)
+            if not (has_trunk and has_foliage):
+                errors.append(f"{file_name}: árbol sin superficies trunk*/foliage* separadas: {names}")
+    character_path = ROOT / "assets/character/character.glb"
+    if not character_path.is_file() or character_path.stat().st_size < 1024:
+        errors.append("Falta assets/character/character.glb (personaje humanoide)")
+    else:
+        char_gltf, _bin = parse_glb(character_path.read_bytes())
+        char_anims = len(char_gltf.get("animations", []))
+        print(f"CHARACTER_GLB triangles={count_triangles(char_gltf)} animations={char_anims}")
+        if char_anims < 1:
+            errors.append("CesiumMan.glb sin animaciones")
+        digest = hashlib.sha256(character_path.read_bytes()).hexdigest()
+        if manifest_text and digest not in manifest_text:
+            errors.append("SHA256 del personaje no está en ASSETS_MANIFEST.md")
+    stats_path = ROOT / "assets/vegetation/vegetation_stats.json"
+    if stats_path.is_file():
+        stats = json.loads(stats_path.read_text())
+        print(f"VEGETATION_STATS_FILE trees={stats.get('trees')} "
+              f"shrubs={stats.get('shrubs')} rocks={stats.get('rocks')} "
+              f"TREE_MODELS={stats.get('TREE_MODELS')}")
+        if stats.get("trees", 0) < 2 or stats.get("shrubs", 0) < 2 or stats.get("rocks", 0) < 3:
+            errors.append("Mínimo de la orden no cubierto: 2 árboles, 2 arbustos y 3 rocas")
+        if stats.get("TREE_MODELS") != "real":
+            errors.append("TREE_MODELS debe ser 'real' (GLB descargados, no primitivas)")
+    else:
+        errors.append("Falta assets/vegetation/vegetation_stats.json (lo genera la descarga CI)")
 
     if errors:
         print("\n".join(errors), file=sys.stderr)

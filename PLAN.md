@@ -81,78 +81,110 @@ El usuario confirmó que el build 9 funcionó en su teléfono. No volver a pedir
 - El usuario medirá FPS reales en Android. Solicitar/recibir esa medición cuando exista un APK candidato que haya pasado las pruebas visuales.
 - No declarar rendimiento móvil aprobado sin medición real.
 
-### Vegetación (integrada por orden del propietario, antes en Fase 4)
+### Vegetación con GLB reales y viento en copas (orden técnica del propietario, build #58+)
 
-Orden del propietario tras el build #43: la siguiente captura debe mostrar árboles,
-vegetación y flores colocados con un plugin de Godot.
+Orden técnica tras el build #57: prohibidas las primitivas como árboles, arbustos
+y rocas; los prototipos deben ser GLB reales descargados en CI, con viento solo
+en la copa, y el personaje humanoide con controles táctiles se adelanta desde la
+Fase 3 por orden del propietario.
 
-- **Plugin elegido: ProtonScatter 4.2.0 (HungryProton, licencia MIT).** Revisión de
-  candidatos: Godot-Biomes (wojtekpil) es Godot 3 (`tool`, `export (X)`) y no
-  compatible con 4.8; ProtonScatter es Godot 4, soporta generación en runtime
-  (`enable_updates_in_game`, `force_rebuild_on_load`), instancia con MultiMesh y
-  proyecta al terreno por física (`Project On Colliders`) con filtro de pendiente
-  (`max_slope`), que es lo que exige un mapa infinito por parámetros.
-- Vendido en `addons/proton_scatter` (sin demos ni tests, 1.7 MB) y habilitado en
-  `project.godot`.
-- Integración runtime: `scripts/vegetation_field.gd` construye 8 nodos ProtonScatter
-  (pino, frondoso, arbusto, flores blanca/amarilla/roja, mata de hierba, roca) con
-  pila `Create Inside (Random) -> Project On Colliders (ray_length 45, max_slope
-  por tipo) -> Randomize Transforms (giro Y 360°, escala ±)`. Semillas fijas:
-  colocación determinista y reproducible en CI.
-- El terreno expone `StaticBody3D` con trimesh (`create_trimesh_shape`) para que la
-  proyección por raycasts funcione (el plugin ignora MeshInstance3D sin colisión).
-- Prototipos: `scripts/vegetation_prototypes.gd`, mallas procedurales propias de
-  baja poligonización (pino ~78 tris, frondoso ~228, arbusto ~128, flor ~30, mata
-  ~24, roca ~70). Sin descargas externas: cero riesgo de licencia o red.
-- Presupuesto: ~2.100 instancias, ~150 mil triángulos, 1 MultiMesh por campo
-  (`use_chunks = false`); flores y matas sin sombras para móvil.
-- Puertas nuevas: `tests/validate_vegetation.py` (plugin vendido/habilitado,
-  integración física, VEGETATION_STATS con mínimos por campo, captura publicada)
-  y captura dedicada `vegetation-main-scene.png` como artefacto de Actions.
+- **Plugin: ProtonScatter 4.2.0 (MIT, HungryProton)**, se mantiene; los prototipos
+  ahora son GLB reales.
+- **Descarga en CI: `tools/download_vegetation.py`** (Poly Haven API, CC0):
+  filtra por tags tree/shrub/rock/boulder, resuelve archivos con
+  `https://api.polyhaven.com/files/{slug}` (entrada gltf 1k) y empaqueta GLB con
+  texturas embebidas. Selección verificada empíricamente: 2 árboles
+  (`island_tree_01/02`, tronco y copa en superficies separadas), 2 arbustos
+  (`shrub_03`, `weed_plant_02`), 3 rocas (`rock_07`, `rock_09`,
+  `namaqualand_boulder_02`; `boulder_01` se descartó porque su malla no simplifica).
+- **Simplificación CI:** `gltf-transform weld` + `simplify` (npx) a árbol <= 6000
+  tris, arbusto <= 2000, roca <= 1500 (los GLB fotogramétricos vienen sin soldar;
+  sin weld el simplificador no alcanza el objetivo — verificado en sandbox).
+- **Superficies renombradas a `trunk*` / `foliage*`** (obligatorio para el viento
+  por copa). **ARM de Poly Haven reempaquetado a la convención del PLAN**
+  (R=roughness, G=AO) con Pillow para que `foliage_wind.gdshader` lea los canales
+  correctos.
+- **Viento en follaje: `scripts/foliage_wind.gdshader`** (orden técnica, punto 2):
+  desplazamiento por vértices con máscara de altura (solo copa), fase por posición
+  mundial y TIME; `vegetation_field.gd` duplica las superficies foliage* como
+  ShaderMaterial copiando albedo/normal/ORM y deja el tronco con su material. Con
+  alfa añadido (alpha_scissor) porque los follajes reales son MASK/BLEND. El log
+  de captura emite `TREE_MODELS=real`, `WIND_SHADER_ACTIVE=true surface=N
+  instances=M` y triángulos por asset.
+- **Manifiesto:** ASSETS_MANIFEST.md registra ID, URL exacta, licencia, SHA256,
+  triángulos y materiales de cada GLB; `validate_assets.py` falla si falta SHA, si
+  un árbol no tiene >= 2 superficies trunk/foliage o si se excede el presupuesto.
+- **Colocación:** ProtonScatter MultiMesh con semillas fijas, `max_slope` por tipo
+  (rocas hasta 85° alineadas a la normal del terreno), escala base por asset para
+  tamaños reales y variación ±. Cache de Actions para no redescargar ~230 MB por
+  build (la herramienta es idempotente).
 
-### Parámetros de iluminación y niebla (investigación documentada)
+### Personaje humanoide y controles táctiles (orden técnica punto 3, adelantado desde Fase 3)
 
-Aplicados tras el diagnóstico del amarillo limón del build #43 (píxeles de cumbre
-con RGB medio 197,201,105 = hierba oliva sobreexpuesta):
+- **GLB animado:** CesiumMan (Khronos glTF-Sample-Assets, CC-BY 4.0, atribución en
+  el manifiesto) descargado en CI con SHA256. Un solo clip (caminar): se reproduce
+  al moverse y se pausa en reposo (fallback autorizado por el propietario).
+- **`scenes/Player.tscn`:** CharacterBody3D + CapsuleShape3D (r=0.35, h=1.7) +
+  Visual (GLB normalizado a 1.7 m) + CameraRig → SpringArm3D (5.0 m, colisión con
+  el terreno) → Camera3D (far 500).
+- **Colisión del terreno: `HeightMapShape3D`** con las mismas alturas que la malla
+  (`map_width/depth = GRID+1`, fila-major `i = z*width + x`, centrado en el origen;
+  fuente verificada en scene/resources/3d/height_map_shape_3d.cpp). GodotPhysics no
+  soporta escala no uniforme: escala uniforme `cell` con alturas pre-escaladas
+  1/cell (documentación de HeightMapShape3D).
+- **`scripts/player.gd`:** velocidad 5.0, gravedad, salto; yaw/pitch de cámara con
+  pitch limitado [-25°, 55°]; animación con fallback al nombre existente.
+- **`scripts/touch_controls.gd`:** joystick virtual abajo-izquierda (_gui_input,
+  ScreenTouch/ScreenDrag, salida limitada a longitud 1.0), arrastre en la mitad
+  derecha para la cámara, botón SALTAR. HUD con FPS real (`Engine.get_frames_per_second`)
+  y media móvil de 5 s (DebugScreen).
+- **Sonda headless `tests/scene_probe.gd` + `validate_scene.py`:** instancia
+  Main.tscn y exige Player, 2 cámaras, joystick, botón de salto, AnimationPlayer
+  con >= 1 animación y HeightMapShape3D.
 
-- **Sol:** `light_energy` 1.45 -> **1.05**. La luz direccional de exteriores en
-  Godot 4 funciona alrededor de 1.0 con tonemap Filmic (documentación
-  "Environment and post-processing": docs.godotengine.org; tutoriales
-  "Realistic lighting in Godot 4", forum.godotengine.org).
-- **Exposición:** `tonemap_exposure` 1.15 -> **1.0** con `TONE_MAPPER_FILMIC`.
-  El doble sobredimensionado (1.45 x 1.15 = 1.67x) empujaba el albedo olivo a
-  amarillo saturado antes de recortar.
-- **Albedo sin corrección:** el shader aplica ahora `grade()` por material:
-  desaturación (hierba 0.80, tierra 0.78, roca 0.45) más tintes de corrección
-  de matiz; la roca queda gris neutra como pide el propietario.
-- **Niebla que funde el borde:** `fog_light_color` igual al color del horizonte
-  del cielo, `fog_density` 0.0012 -> 0.006, `fog_sky_affect` 0.08 -> 0.55 y
-  `ground_horizon_color` acercado al color de niebla (propuesta issue godotengine
-  #999 "Allow using the sky background as fog color" y docs: mezclar niebla con
-  el cielo para evitar la línea del horizonte). El terreno pasa de 120 m a
-  400 m para que el borde quede a >= 126 m de la cámara.
+### Parámetros de iluminación y niebla (orden técnica punto 4, configuración exacta)
 
-### Criterio para cerrar Fase 2
-Todas las condiciones siguientes:
-1. Captura inspeccionada: suelo continuo y cercano.
-2. Hierba, tierra y roca fotográficas claramente mezcladas.
-3. Culling y niebla activos, horizonte visible.
-4. Captura horizontal válida y prueba de fondo inferior o igual al 60 %.
-5. Shader con máximo de 12 lecturas por píxel y mapas 1K/ORM validados.
-6. Colores naturales: sin amarillo limón (clase NEON <= 2 % en la prueba) en
-   cumbres y laderas; roca desaturada.
-7. Sin estiramiento ni zigzag en pendientes; detalle a dos escalas visible.
-8. Borde del mundo fundido con la niebla hasta el horizonte.
-9. Vegetación visible en la captura dedicada (árboles, arbustos, flores, rocas)
-   colocada con ProtonScatter y validada por `validate_vegetation.py`.
-10. El usuario instala el APK candidato y confirma que el terreno se ve
-    correctamente; FPS real medido por el usuario y no inferior a 30.
+Aplicada la configuración literal del propietario en `terrain_world.gd`:
+BG_SKY procedural (top 0.18/0.38/0.72, horizonte 0.64/0.72/0.80,
+ground_horizon = horizonte, ground_bottom 0.58/0.65/0.72, ground_curve 0.15),
+tonemap FILMIC con exposición 1.0, niebla `FOG_MODE_DEPTH` (begin 70, end 380,
+curve 1.2, sky_affect 0.12, aerial_perspective 1.0, color = horizonte) y cámara
+far = 500 para el terreno de 400 m. Si el borde vuelve a verse: ampliar a
+600x600 m (grid 180) o añadir anillo lejano del color de niebla.
+
+### Mezcla hierba/tierra/roca (orden técnica punto 5)
+
+- grade_mat con límite 0.85: hierba sat 0.65 tinte (0.72,0.95,0.55); tierra sat
+  0.50 tinte (1.00,0.93,0.82) — sin salmón —; roca sat 0.20 tinte (0.93,0.95,0.98)
+  → gris desaturada real.
+- Pesos con ruido real de baja frecuencia (macro_noise = Ground014) + detalle a
+  dos escalas (detail_tex = Ground037), ambos descargados de ambientCG con SHA;
+  núcleos deterministas exclusivos: cumbres altas → roca, valles/anillos de media
+  ladera → tierra, praderas → hierba.
+- Triplanar de roca normalizado (bw=pow(|n|,4), misma rock_scale en los 3 ejes,
+  proyección superior suprimida de forma continua bajo abs(n.y) < 0.35).
+- Presupuesto de muestras: hierba 2 + tierra 2 + roca color triplanar 3 + roca ORM
+  planar 1 + detalle 2 + macro 1 = 11 <= 12. Sin normal map de terreno.
+
+### Criterio para cerrar Fase 2 (orden técnica punto 7 — todos en verde)
+1. Captura 16:9 con terreno continuo, horizonte fundido y sin banda gris.
+2. Tres materiales con saturación controlada: verde, tierra marrón y roca gris
+   desaturada; neón <= 2%; cada clase >= 5%.
+3. Árboles, arbustos y rocas son GLB reales descargados (no primitivas), con SHA
+   y licencia en el manifiesto.
+4. Viento activo en copas, confirmado en log; dos capturas con TIME distinto.
+5. Personaje humanoide animado visible, CharacterBody3D, cámara tercera persona y
+   controles táctiles funcionales.
+6. Shader del terreno <= 12 lecturas/píxel; assets 1K/ORM; culling y niebla activos.
+7. Capturas y APK publicados como artifact de Actions con enlace directo.
+8. El usuario instala el APK en el teléfono, recorre el mundo y confirma aspecto +
+   FPS reales >= 30 (HUD en pantalla). Los FPS de xvfb no cuentan.
 Hasta entonces, no avanzar a Fase 3.
 
 ## 6. Fases posteriores (no iniciar antes de cerrar Fase 2)
 
-- **Fase 3:** personaje humanoide, movimiento y cámara táctil; controles móviles de rotación, zoom y desplazamiento.
-- **Fase 4:** ~~vegetación y rocas con mallas reales~~ ADELANTADA a Fase 2 por orden del propietario (ProtonScatter); queda pendiente aquí solo el refinado de mallas/sombras si el propietario lo pide.
+- **Fase 3:** ~~personaje humanoide, movimiento y cámara táctil~~ ADELANTADA a Fase 2 por orden del propietario (CesiumMan + Player.tscn + TouchControls ya integrados); queda pendiente aquí el refinado (run/idle con más clips, zoom).
+- **Fase 4:** ~~vegetación y rocas con mallas reales~~ ADELANTADA a Fase 2 por orden del propietario (GLB reales de Poly Haven + ProtonScatter); queda pendiente aquí solo el refinado de mallas/sombras si el propietario lo pide.
 - **Fase 5:** iluminación cinematográfica y ciclo día/noche.
 - **Fase 6:** optimización general para 30 FPS en Android medio y tamaño objetivo <=500 MB.
 - **Fase 7:** expansión del mapa, biomas y streaming por chunks.

@@ -11,3 +11,7 @@ templates.tpz
 BUILD_REPORT.md
 __pycache__/
 *.pyc
+
+# Assets descargados en CI (texturas ambientCG, GLB vegetación/personaje)
+assets/
+scene-probe.log

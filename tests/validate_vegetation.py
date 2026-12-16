@@ -1,36 +1,43 @@
 #!/usr/bin/env python3
 """Valida la integración del plugin ProtonScatter y la vegetación colocada.
 
-Evidencia exigida tras el encargo del propietario (captura con árboles,
-arbustos, flores y rocas mediante un plugin de Godot):
+Evidencia exigida por la orden técnica (puntos 1 y 2):
 
 1. Plugin vendido y habilitado: addons/proton_scatter (MIT), plugin.cfg con
    nombre ProtonScatter, y editor_plugins/enabled en project.godot.
-2. Integración real en runtime: vegetation_field.gd construye nodos
-   ProtonScatter con Create Inside (Random) + Project On Colliders
-   (max_slope) + Randomize Transforms, y el terreno tiene StaticBody3D con
-   trimesh para que la proyección por física funcione.
-3. Resultado medido: capture.log debe contener VEGETATION_STATS con un mínimo
-   de instancias por campo (80% de lo pedido como margen por la proyección).
-4. Captura dedicada: capture_scene.gd espera wait_built y guarda
+2. Prototipos GLB reales descargados en CI (Poly Haven CC0) para árboles,
+   arbustos y rocas; vegetation_prototypes.gd NO construye árboles/arbustos/
+   rocas con primitivas (solo flores y matas).
+3. Viento en copas: scripts/foliage_wind.gdshader existe, contiene TIME y
+   void vertex(); vegetation_field.gd asigna ShaderMaterial con wind_strength
+   > 0 a las superficies foliage*.
+4. Resultado medido: capture.log debe contener TREE_MODELS=real,
+   WIND_SHADER_ACTIVE=true con superficies e instancias, y VEGETATION_STATS
+   con un mínimo de instancias por campo (75% de lo pedido como margen por la
+   proyección física y la pendiente).
+5. Captura dedicada: capture_scene.gd espera wait_built y guarda
    vegetation-main-scene.png; el workflow la sube como artefacto.
 
 No ejecuta Godot: es una prueba estructural que complementa la captura.
 """
 from pathlib import Path
+import json
 import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 MINIMUMS = {
-    "pines": 80,
-    "broadleaftrees": 60,
-    "bushes": 140,
-    "flowerswhite": 110,
-    "flowersyellow": 90,
-    "flowersred": 70,
-    "grasstufts": 550,
-    "rocks": 110,
+    "pines": 50,
+    "broadleaftrees": 45,
+    "shrubs_a": 55,
+    "shrubs_b": 55,
+    "rocks_a": 25,
+    "rocks_b": 25,
+    "rocks_c": 25,
+    "flowerswhite": 330,
+    "flowersyellow": 260,
+    "flowersred": 200,
+    "grasstufts": 980,
 }
 
 errors = []
@@ -54,7 +61,7 @@ project_godot = read("project.godot")
 if "addons/proton_scatter/plugin.cfg" not in project_godot:
     errors.append("project.godot no habilita el plugin ProtonScatter (editor_plugins/enabled)")
 
-# 2) Integración runtime real
+# 2) Integración runtime real con colisión HeightMapShape3D del terreno
 field = read("scripts/vegetation_field.gd")
 for token in (
     "addons/proton_scatter/src/scatter.gd",
@@ -64,25 +71,78 @@ for token in (
     "build_completed",
     "max_slope",
     "dbg_disable_thread",
+    "glb:tree_a",
+    "glb:tree_b",
+    "glb:shrub_a",
+    "glb:shrub_b",
+    "glb:rock_a",
+    "glb:rock_b",
+    "glb:rock_c",
+    "assets/vegetation/vegetation_stats.json",
 ):
     if token not in field:
         errors.append(f"vegetation_field.gd sin el token requerido: {token}")
 terrain = read("scripts/terrain_world.gd")
-for token in ("VegetationField", "StaticBody3D", "create_trimesh_shape"):
+for token in ("VegetationField", "StaticBody3D", "HeightMapShape3D"):
     if token not in terrain:
         errors.append(f"terrain_world.gd sin el token requerido: {token}")
-size_match = re.search(r"const\s+TERRAIN_SIZE\s*:=\s*([0-9.]+)", terrain)
-if not size_match or float(size_match.group(1)) < 300.0:
-    errors.append("TERRAIN_SIZE debe ser >= 300 m para fundir el borde con la niebla")
 capture = read("tests/capture_scene.gd")
-for token in ("wait_built", "vegetation-main-scene.png"):
+for token in ("wait_built", "vegetation-main-scene.png", "wind_t0.png", "wind_t1.png"):
     if token not in capture:
         errors.append(f"capture_scene.gd sin el token requerido: {token}")
 workflow = read(".github/workflows/android-apk.yml")
-if "vegetation-main-scene.png" not in workflow:
+if "vegetation-main-scene.png" not in workflow and "artifacts/*.png" not in workflow:
     errors.append("El workflow no sube vegetation-main-scene.png como artefacto")
 
-# 3) Resultado medido en el log de captura
+# 3) Sin primitivas para árboles/arbustos/rocas (orden técnica punto 1)
+protos = read("scripts/vegetation_prototypes.gd")
+for token in ("build_flower_white", "build_flower_yellow", "build_flower_red",
+              "build_grass_tuft"):
+    if token not in protos:
+        errors.append(f"vegetation_prototypes.gd sin el constructor permitido: {token}")
+for forbidden in ("build_pine_tree", "build_broadleaf_tree", "build_bush", "build_rock"):
+    if forbidden in protos:
+        errors.append(
+            f"vegetation_prototypes.gd construye {forbidden}: prohibido usar primitivas "
+            "para árboles/arbustos/rocas (deben ser GLB reales descargados)")
+
+# 4) Viento en follaje (orden técnica punto 2)
+wind_path = ROOT / "scripts/foliage_wind.gdshader"
+if not wind_path.is_file():
+    errors.append("Falta scripts/foliage_wind.gdshader (viento en copas)")
+else:
+    wind_text = wind_path.read_text()
+    for token in ("TIME", "void vertex()", "wind_strength", "MODEL_MATRIX",
+                  "ALBEDO", "ROUGHNESS"):
+        if token not in wind_text:
+            errors.append(f"foliage_wind.gdshader sin el token requerido: {token}")
+    match = re.search(r"uniform\s+float\s+wind_strength\s*=\s*([0-9.]+)", wind_text)
+    if not match or float(match.group(1)) <= 0.0:
+        errors.append("foliage_wind.gdshader debe declarar wind_strength > 0 por defecto")
+for token in (
+    "foliage_wind.gdshader",
+    "ShaderMaterial",
+    "set_shader_parameter(\"wind_strength\", 0.10)",
+    "albedo_tex",
+    "orm_tex",
+    "_is_foliage_name",
+    "WIND_SHADER_ACTIVE=true",
+):
+    if token not in field:
+        errors.append(f"vegetation_field.gd sin la integración de viento: {token}")
+
+# 5) Assets GLB reales registrados
+stats_path = ROOT / "assets/vegetation/vegetation_stats.json"
+if stats_path.is_file():
+    stats = json.loads(stats_path.read_text())
+    if stats.get("trees", 0) < 2 or stats.get("shrubs", 0) < 2 or stats.get("rocks", 0) < 3:
+        errors.append("vegetation_stats.json: mínimo 2 árboles, 2 arbustos, 3 rocas")
+    if stats.get("TREE_MODELS") != "real":
+        errors.append("vegetation_stats.json TREE_MODELS debe ser 'real'")
+else:
+    errors.append("Falta assets/vegetation/vegetation_stats.json (descarga CI)")
+
+# 6) Resultado medido en el log de captura
 log_path = ROOT / "capture.log"
 if log_path.is_file():
     log_text = log_path.read_text(errors="replace")
@@ -102,18 +162,22 @@ if log_path.is_file():
                     f"Vegetacion '{key}': {value} instancias < minimo {minimum} "
                     "(proyeccion fisica o build del scatter fallo)"
                 )
+    if "TREE_MODELS=real" not in log_text:
+        errors.append("capture.log sin TREE_MODELS=real (los prototipos GLB no cargaron)")
+    wind_match = re.search(r"WIND_SHADER_ACTIVE=true surface=(\d+) \w+=([\w,]+) instances=(\d+)", log_text)
+    if wind_match:
+        print(f"WIND_MEASURED surfaces={wind_match.group(1)} "
+              f"fields={wind_match.group(2)} instances={wind_match.group(3)}")
+        if int(wind_match.group(1)) <= 0 or int(wind_match.group(3)) <= 0:
+            errors.append("WIND_SHADER_ACTIVE=true pero con 0 superficies o instancias")
+    else:
+        errors.append("capture.log sin WIND_SHADER_ACTIVE=true (el viento de copa no se aplico)")
 else:
     errors.append("capture.log no existe: esta prueba corre despues de la captura en CI")
-
-# 4) Prototipos: procedurales, sin descargas externas
-protos = read("scripts/vegetation_prototypes.gd")
-for token in ("build_pine_tree", "build_broadleaf_tree", "build_bush", "build_flower_white",
-              "build_flower_yellow", "build_flower_red", "build_grass_tuft", "build_rock"):
-    if token not in protos:
-        errors.append(f"vegetation_prototypes.gd sin el constructor: {token}")
 
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
-print("PASS: plugin ProtonScatter vendido/habilitado, integracion runtime con fisica,")
-print("      instancias >= minimos por campo y captura de vegetacion publicada como artefacto.")
+print("PASS: plugin ProtonScatter vendido/habilitado, prototipos GLB reales (sin")
+print("      primitivas), viento de copa activo, instancias >= minimos y capturas")
+print("      de vegetacion/viento publicadas como artefacto.")

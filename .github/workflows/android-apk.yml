@@ -54,17 +54,31 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb libgl1-mesa-dri mesa-utils python3-pil
 
+      - name: Cache real CC0 vegetation and character GLBs
+        uses: actions/cache@v4
+        with:
+          path: |
+            assets/vegetation
+            assets/character
+          key: vegetation-glb-v1-${{ hashFiles('tools/download_vegetation.py') }}
+
       - name: Download and verify real ambientCG PBR textures
         run: |
           python3 scripts/download_ambientcg.py
           test -s ASSETS_MANIFEST.md
+
+      - name: Download real CC0 vegetation GLBs and animated character
+        run: |
+          python3 tools/download_vegetation.py
+          test -s assets/vegetation/vegetation_stats.json
+          test -s assets/character/character.glb
 
       - name: Import and process project in Godot
         run: |
           ./Godot_v4.8-stable_linux.x86_64 --headless --editor --path "$GITHUB_WORKSPACE" --import
           ./Godot_v4.8-stable_linux.x86_64 --headless --editor --path "$GITHUB_WORKSPACE" --quit
 
-      - name: Validate visible meshes and PBR materials
+      - name: Validate visible meshes, PBR materials and GLB budgets
         run: |
           python3 tests/validate_assets.py
 
@@ -81,6 +95,12 @@ jobs:
             echo "Godot reported startup errors."
             exit 1
           fi
+
+      - name: Probe main scene headless (player, cameras, joystick, animation)
+        shell: bash
+        run: |
+          set -o pipefail
+          GODOT_BIN="./Godot_v4.8-stable_linux.x86_64" python3 tests/validate_scene.py 2>&1 | tee scene-probe.log
 
       - name: Capture main scene with xvfb and software rendering
         shell: bash
@@ -115,7 +135,7 @@ jobs:
           python3 tests/validate_capture.py artifacts/main-scene.png
           python3 tests/validate_capture_quality.py artifacts/main-scene.png
 
-      - name: Validate ProtonScatter vegetation integration
+      - name: Validate ProtonScatter vegetation, GLB prototypes and foliage wind
         run: |
           python3 tests/validate_vegetation.py
 
@@ -139,18 +159,17 @@ jobs:
           python3 tests/build_report.py
           cat BUILD_REPORT.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload verified screenshots and manifest
+      - name: Upload screenshots (orden técnica, punto 6)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: main-scene-screenshot-${{ github.run_number }}
+          name: screenshots-build-${{ github.run_number }}
           path: |
-            artifacts/main-scene.png
-            artifacts/closeup-main-scene.png
-            artifacts/vegetation-main-scene.png
+            artifacts/*.png
             capture.log
+            scene-probe.log
             ASSETS_MANIFEST.md
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
 
       - name: Upload project build report
@@ -162,10 +181,18 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Upload Android APK
+      - name: Upload APK (orden técnica, punto 6)
         uses: actions/upload-artifact@v4
         with:
-          name: android-3d-game-build-${{ github.run_number }}
-          path: build/android/android-3d-game-build-${{ github.run_number }}.apk
+          name: apk-build-${{ github.run_number }}
+          path: build/**/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Write summary links (orden técnica, punto 6)
+        if: always()
+        run: |
+          echo "## Build ${{ github.run_number }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Run: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Artifacts: screenshots-build-${{ github.run_number }}, apk-build-${{ github.run_number }}, project-build-report-${{ github.run_number }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Instalación: descargar apk-build-${{ github.run_number }} e instalar el .apk en el teléfono (Fase 2 solo se cierra con confirmación en el teléfono)." >> $GITHUB_STEP_SUMMARY

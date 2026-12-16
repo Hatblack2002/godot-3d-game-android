@@ -1,14 +1,11 @@
-# Prototipos de vegetación del proyecto (mallas procedurales propias, licencia
-# del repositorio). Se construyen con PrimitiveMeshes de baja poligonización y
-# materiales StandardMaterial3D opacos: baratos para móvil y para el render por
-# software de CI. El plugin ProtonScatter (MIT) los replica con MultiMesh.
+# Prototipos procedurales que quedan en el proyecto: SOLO flores y matas de
+# hierba (mallas procedurales propias, licencia del repositorio). La orden
+# técnica del propietario prohibe usar primitivas para árboles, arbustos y
+# rocas: esos prototipos ahora son GLB reales descargados en CI
+# (tools/download_vegetation.py -> assets/vegetation/*.glb). Este archivo no
+# debe volver a construir árboles, arbustos ni rocas con primitivas.
 extends Node
 
-const TRUNK_BROWN := Color(0.30, 0.21, 0.13)
-const CANOPY_DARK := Color(0.13, 0.24, 0.10)
-const CANOPY_MID := Color(0.17, 0.29, 0.11)
-const CANOPY_LIGHT := Color(0.21, 0.34, 0.12)
-const ROCK_GRAY := Color(0.44, 0.44, 0.46)
 const STEM_GREEN := Color(0.24, 0.38, 0.14)
 const TUFT_GREEN := Color(0.28, 0.40, 0.15)
 
@@ -50,35 +47,6 @@ func _part(parent: Node3D, mesh: Mesh, material: Material, pos: Vector3) -> Mesh
         return mi
 
 
-func build_pine_tree() -> Node3D:
-        var root := Node3D.new()
-        var trunk := _mat(TRUNK_BROWN)
-        _part(root, _cone(0.07, 0.14, 1.1, 6), trunk, Vector3(0, 0.55, 0))
-        var dark := _mat(CANOPY_DARK)
-        var mid := _mat(CANOPY_MID)
-        _part(root, _cone(0.0, 0.62, 1.0, 7), mid, Vector3(0, 1.55, 0))
-        _part(root, _cone(0.0, 0.48, 0.9, 7), dark, Vector3(0, 2.25, 0))
-        _part(root, _cone(0.0, 0.33, 0.75, 7), mid, Vector3(0, 2.95, 0))
-        return root
-
-
-func build_broadleaf_tree() -> Node3D:
-        var root := Node3D.new()
-        var trunk := _mat(TRUNK_BROWN)
-        _part(root, _cone(0.10, 0.17, 1.0, 6), trunk, Vector3(0, 0.5, 0))
-        _part(root, _blob(0.55, 8, 4), _mat(CANOPY_MID), Vector3(0, 1.5, 0))
-        _part(root, _blob(0.42, 8, 4), _mat(CANOPY_LIGHT), Vector3(0.36, 1.2, 0.2))
-        _part(root, _blob(0.38, 8, 4), _mat(CANOPY_DARK), Vector3(-0.34, 1.25, -0.16))
-        return root
-
-
-func build_bush() -> Node3D:
-        var root := Node3D.new()
-        _part(root, _blob(0.34, 8, 4), _mat(CANOPY_DARK), Vector3(0, 0.3, 0))
-        _part(root, _blob(0.26, 8, 4), _mat(CANOPY_MID), Vector3(0.24, 0.24, 0.1))
-        return root
-
-
 func build_flower_white() -> Node3D:
         return _flower(Color(0.92, 0.92, 0.88))
 
@@ -111,23 +79,8 @@ func build_grass_tuft() -> Node3D:
         return root
 
 
-func build_rock() -> Node3D:
-        var root := Node3D.new()
-        var rock := _blob(0.5, 7, 4)
-        var mi := _part(root, rock, _mat(ROCK_GRAY), Vector3(0, 0.28, 0))
-        # Esfera achatada y enterrada ~8 cm: asentada en el terreno sin flotar.
-        mi.scale = Vector3(1.0, 0.72, 0.9)
-        return root
-
-
 func build_prototype(proto_name: String) -> Node3D:
         match proto_name:
-                "PineTree":
-                        return build_pine_tree()
-                "BroadleafTree":
-                        return build_broadleaf_tree()
-                "Bush":
-                        return build_bush()
                 "FlowerWhite":
                         return build_flower_white()
                 "FlowerYellow":
@@ -136,7 +89,5 @@ func build_prototype(proto_name: String) -> Node3D:
                         return build_flower_red()
                 "GrassTuft":
                         return build_grass_tuft()
-                "Rock":
-                        return build_rock()
-        push_error("Prototipo de vegetación desconocido: " + proto_name)
+        push_error("Prototipo procedural desconocido: " + proto_name)
         return Node3D.new()

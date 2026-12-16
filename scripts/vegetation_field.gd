@@ -3,6 +3,14 @@
 # densidad (amount), pendiente máxima (max_slope del proyector a colisiones),
 # variación de escala y giro por instancia. Todo determinista por semilla
 # para reproducibilidad en CI.
+#
+# Orden técnica del propietario: los prototipos de árboles, arbustos y rocas son
+# GLB reales descargados en CI (Poly Haven, CC0, simplificados con
+# gltf-transform a <= 6000/2000/1500 tris; ver tools/download_vegetation.py y
+# ASSETS_MANIFEST.md). Solo flores y matas siguen siendo mallas procedurales
+# propias (no se consideran árboles/arbustos/rocas). Las superficies de copa
+# (foliage*) reciben foliage_wind.gdshader; el tronco conserva el material
+# original y no se mueve.
 extends Node3D
 
 const ScatterScript := preload("res://addons/proton_scatter/src/scatter.gd")
@@ -14,6 +22,7 @@ const CreateRandom := preload("res://addons/proton_scatter/src/modifiers/create_
 const ProjectOnColliders := preload("res://addons/proton_scatter/src/modifiers/project_on_geometry.gd")
 const RandomizeTransforms := preload("res://addons/proton_scatter/src/modifiers/randomize_transforms.gd")
 const PrototypesScript := preload("res://scripts/vegetation_prototypes.gd")
+const WindShader := preload("res://scripts/foliage_wind.gdshader")
 
 const AREA := 360.0
 const BUILD_TIMEOUT_FRAMES := 1500
@@ -26,6 +35,9 @@ const SPAWN_SIZE_Y := 8.0
 var _factory: Node
 var _scatters: Array = []
 var _counts: Dictionary = {}
+var _wind_surfaces: Dictionary = {}
+var _wind_fields: Array = []
+var _stats: Dictionary = {}
 var _all_done := false
 var _stats_line := "VEGETATION_STATS pending=1"
 
@@ -34,32 +46,162 @@ func _ready() -> void:
         _factory = PrototypesScript.new()
         _factory.name = "PrototypeFactory"
         add_child(_factory)
+        _stats = _load_stats()
         # campo, prototipo, cantidad, pendiente_max, var_escala, semilla, sombras,
-        # inclinacion aleatoria. Cantidades dimensionadas para las pérdidas del
-        # filtro de pendiente (medidas en CI con la captura del build #46).
-        _add_field("Pines", "PineTree", 240, 32.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.55, 12345, true, Vector3(0, 360, 0))
-        _add_field("BroadleafTrees", "BroadleafTree", 230, 28.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.5, 23456, true, Vector3(0, 360, 0))
-        _add_field("Bushes", "Bush", 380, 36.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.6, 34567, true, Vector3(0, 360, 0))
-        _add_field("FlowersWhite", "FlowerWhite", 480, 20.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.45, 45678, false, Vector3(0, 360, 0))
-        _add_field("FlowersYellow", "FlowerYellow", 380, 20.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.45, 56789, false, Vector3(0, 360, 0))
-        _add_field("FlowersRed", "FlowerRed", 300, 20.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.45, 67890, false, Vector3(0, 360, 0))
-        _add_field("GrassTufts", "GrassTuft", 1400, 42.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.5, 78901, false, Vector3(0, 360, 0))
-        _add_field("Rocks", "Rock", 200, 85.0,
-                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.6, 89012, true, Vector3(12, 360, 12),
-                        true)
+        # inclinacion aleatoria, alinear_a_normal, escala_base.
+        # Cantidades ajustadas a los GLB reales (presupuesto móvil ~1.4 M tris).
+        _add_field("Pines", "glb:tree_a", 75, 32.0,
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.45, 12345, true,
+                        Vector3(0, 360, 0), false, 1.15)
+        _add_field("BroadleafTrees", "glb:tree_b", 65, 28.0,
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.45, 23456, true,
+                        Vector3(0, 360, 0), false, 1.30)
+        _add_field("ShrubsA", "glb:shrub_a", 80, 36.0,
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.50, 34567, false,
+                        Vector3(0, 360, 0), false, 1.60)
+        _add_field("ShrubsB", "glb:shrub_b", 80, 30.0,
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.50, 45678, false,
+                        Vector3(0, 360, 0), false, 2.60)
+        _add_field("RocksA", "glb:rock_a", 40, 85.0,
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.50, 54321, true,
+                        Vector3(12, 360, 12), true, 4.50)
+        _add_field("RocksB", "glb:rock_b", 40, 85.0,
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.50, 65432, true,
+                        Vector3(12, 360, 12), true, 6.00)
+        _add_field("RocksC", "glb:rock_c", 40, 80.0,
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.40, 76543, true,
+                        Vector3(12, 360, 12), true, 1.25)
+        _add_field("FlowersWhite", "proto:FlowerWhite", 480, 20.0,
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.45, 87654, false,
+                        Vector3(0, 360, 0), false, 1.0)
+        _add_field("FlowersYellow", "proto:FlowerYellow", 380, 20.0,
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.45, 97654, false,
+                        Vector3(0, 360, 0), false, 1.0)
+        _add_field("FlowersRed", "proto:FlowerRed", 300, 20.0,
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.45, 98765, false,
+                        Vector3(0, 360, 0), false, 1.0)
+        _add_field("GrassTufts", "proto:GrassTuft", 1400, 42.0,
+                        Vector3(AREA, SPAWN_SIZE_Y, AREA), 0.50, 43210, false,
+                        Vector3(0, 360, 0), false, 1.0)
 
 
-func _add_field(field_name: String, proto_name: String, amount: int,
+func _load_stats() -> Dictionary:
+        var path := "res://assets/vegetation/vegetation_stats.json"
+        if not FileAccess.file_exists(path):
+                return {}
+        var text := FileAccess.get_file_as_string(path)
+        var data: Variant = JSON.parse_string(text)
+        return data if data is Dictionary else {}
+
+
+func _build_prototype(field_name: String, spec: String, base_scale: float) -> Node3D:
+        var root := Node3D.new()
+        root.name = "Prototype"
+        if spec.begins_with("glb:"):
+                var glb_name := spec.trim_prefix("glb:")
+                var packed := load("res://assets/vegetation/%s.glb" % glb_name) as PackedScene
+                if packed == null:
+                        push_error("GLB de vegetación no encontrado: " + glb_name)
+                        return root
+                var model := packed.instantiate() as Node3D
+                root.add_child(model)
+                var height := _measure_height(model)
+                var foliage_surfaces := _apply_foliage_wind(model, height)
+                if foliage_surfaces > 0:
+                        _wind_surfaces[field_name] = foliage_surfaces
+                root.scale = Vector3.ONE * base_scale
+        else:
+                var proto := _factory.call("build_prototype", spec.trim_prefix("proto:")) as Node3D
+                root.add_child(proto)
+                root.scale = Vector3.ONE * base_scale
+        return root
+
+
+func _apply_foliage_wind(model: Node3D, model_height: float) -> int:
+        # Recorre las superficies del GLB; si el nombre del material contiene
+        # leaf/foliage/crown (las herramientas de descarga normalizan a foliage*),
+        # duplica como ShaderMaterial con el shader de viento copiando albedo,
+        # normal y ORM del material original. El tronco queda con su material.
+        var applied := 0
+        var stack: Array = [[model, Transform3D()]]
+        while not stack.is_empty():
+                var entry: Array = stack.pop_back()
+                var node: Node = entry[0]
+                var xform: Transform3D = entry[1]
+                if node is Node3D:
+                        xform = xform * (node as Node3D).transform
+                if node is MeshInstance3D:
+                        var mi := node as MeshInstance3D
+                        var mesh := mi.mesh
+                        if mesh != null:
+                                for i in mesh.get_surface_count():
+                                        var material := mi.get_surface_override_material(i)
+                                        if material == null and mesh is ArrayMesh:
+                                                material = mesh.surface_get_material(i)
+                                        if material is StandardMaterial3D:
+                                                var std := material as StandardMaterial3D
+                                                var lower := std.resource_name.to_lower() if std.resource_name != "" else _material_name_of(mesh, i)
+                                                if not _is_foliage_name(lower):
+                                                        continue
+                                                var smat := ShaderMaterial.new()
+                                                smat.shader = WindShader
+                                                smat.set_shader_parameter("albedo_tex", std.albedo_texture)
+                                                smat.set_shader_parameter("normal_tex", std.normal_texture)
+                                                smat.set_shader_parameter("orm_tex", std.roughness_texture)
+                                                smat.set_shader_parameter("uv_scale", 1.0)
+                                                smat.set_shader_parameter("tree_height", max(model_height, 0.5))
+                                                smat.set_shader_parameter("wind_strength", 0.10)
+                                                smat.set_shader_parameter("wind_speed", 1.8)
+                                                smat.set_shader_parameter("wind_frequency", 0.35)
+                                                if mesh is ArrayMesh:
+                                                        mesh.surface_set_material(i, smat)
+                                                mi.set_surface_override_material(i, smat)
+                                                applied += 1
+                for child in node.get_children():
+                        stack.append([child, xform])
+        return applied
+
+
+func _material_name_of(mesh: Mesh, surface: int) -> String:
+        var material := mesh.surface_get_material(surface)
+        return material.resource_name.to_lower() if material != null else ""
+
+
+func _is_foliage_name(name: String) -> bool:
+        return "leaf" in name or "foliage" in name or "crown" in name
+
+
+func _measure_height(node: Node3D) -> float:
+        var low := INF
+        var high := -INF
+        var stack: Array = [[node, Transform3D()]]
+        while not stack.is_empty():
+                var entry: Array = stack.pop_back()
+                var current: Node = entry[0]
+                var xform: Transform3D = entry[1]
+                if current is Node3D:
+                        xform = xform * (current as Node3D).transform
+                if current is MeshInstance3D and (current as MeshInstance3D).mesh != null:
+                        var aabb := (current as MeshInstance3D).mesh.get_aabb()
+                        var lp := xform * aabb.position
+                        var lp2 := xform * (aabb.position + Vector3(aabb.size.x, 0, 0))
+                        var lp3 := xform * (aabb.position + Vector3(0, aabb.size.y, 0))
+                        var lp4 := xform * (aabb.position + Vector3(0, 0, aabb.size.z))
+                        var lp5 := xform * (aabb.position + aabb.size)
+                        for p in [lp, lp2, lp3, lp4, lp5]:
+                                low = min(low, p.y)
+                                high = max(high, p.y)
+                for child in current.get_children():
+                        stack.append([child, xform])
+        if low == INF or high == -INF:
+                return 3.0
+        return max(high - low, 0.1)
+
+
+func _add_field(field_name: String, proto_spec: String, amount: int,
                 max_slope_deg: float, size: Vector3, scale_variation: float,
                 seed_value: int, shadows: bool, rotation_amplitude: Vector3,
-                align_normal := false) -> void:
+                align_normal := false, base_scale := 1.0) -> void:
         var scatter := ScatterScript.new()
         scatter.name = field_name
         scatter.render_mode = 0
@@ -83,7 +225,7 @@ func _add_field(field_name: String, proto_name: String, amount: int,
         item.lod_generate = false
         if not shadows:
                 item.override_cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        var prototype := _factory.call("build_prototype", proto_name) as Node3D
+        var prototype := _build_prototype(field_name, proto_spec, base_scale)
         prototype.name = "Prototype"
         prototype.visible = false
         item.add_child(prototype)
@@ -142,6 +284,33 @@ func _print_stats() -> void:
                 total += _counts[key]
         _stats_line = "VEGETATION_STATS " + " ".join(parts) + " total=%d" % total
         print(_stats_line)
+        # Orden técnica: TREE_MODELS=real, conteo de instancias y triángulos.
+        var stats_parts := PackedStringArray()
+        if not _stats.is_empty():
+                for file in _stats.get("triangles", {}).keys():
+                        stats_parts.append("tri_%s=%d" % [file.get_basename(), _stats["triangles"][file]])
+                stats_parts.append("tri_assets_total=%d" % _tri_total())
+        print("TREE_MODELS=real trees=%d shrubs=%d rocks=%d %s" % [
+                _stats.get("trees", 0), _stats.get("shrubs", 0), _stats.get("rocks", 0),
+                " ".join(stats_parts)])
+        # Orden técnica: viento activo en las copas, con superficies e instancias.
+        var wind_instances := 0
+        var wind_surface_count := 0
+        var wind_field_names := PackedStringArray()
+        for field_name in _wind_surfaces.keys():
+                wind_field_names.append(field_name.to_lower())
+                wind_surface_count += _wind_surfaces[field_name]
+                wind_instances += _counts.get(field_name, 0)
+        if wind_surface_count > 0:
+                print("WIND_SHADER_ACTIVE=true surface=%d fields=%s instances=%d" % [
+                        wind_surface_count, ",".join(wind_field_names), wind_instances])
+
+
+func _tri_total() -> int:
+        var total := 0
+        for value in _stats.get("triangles", {}).values():
+                total += value
+        return total
 
 
 func wait_built(max_frames: int) -> void:
@@ -186,9 +355,9 @@ func nearest_tree_view(origin: Vector3) -> Dictionary:
         if direction.length() < 0.5:
                 direction = Vector3(1.0, 0.0, 0.6)
         direction = direction.normalized()
-        var camera_position := best_position + direction * 5.5
-        camera_position.y = best_position.y + 2.2
-        var target := best_position + Vector3(0.0, 1.4, 0.0)
+        var camera_position := best_position + direction * 6.5
+        camera_position.y = best_position.y + 2.6
+        var target := best_position + Vector3(0.0, 1.8, 0.0)
         return {
                 "position": camera_position,
                 "target": target,

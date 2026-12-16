@@ -2,6 +2,9 @@ extends SceneTree
 const MAIN_PATH := "res://artifacts/main-scene.png"
 const CLOSEUP_PATH := "res://artifacts/closeup-main-scene.png"
 const VEGETATION_PATH := "res://artifacts/vegetation-main-scene.png"
+const WIND_T0_PATH := "res://artifacts/wind_t0.png"
+const WIND_T1_PATH := "res://artifacts/wind_t1.png"
+const PLAYER_PATH := "res://artifacts/player-view.png"
 
 func _initialize() -> void:
     call_deferred("_capture_main_scene")
@@ -19,7 +22,7 @@ func _capture_main_scene() -> void:
     var vegetation := world.get_node_or_null("VegetationField")
     if vegetation != null and vegetation.has_method("wait_built"):
         await vegetation.call("wait_built", 1500)
-    for frame in range(60):
+    for frame in range(50):
         await process_frame
     if not _save_shot(MAIN_PATH):
         return
@@ -36,12 +39,12 @@ func _capture_main_scene() -> void:
         ground_height = world.call("_height", 0.0, 6.0)
     camera.position = Vector3(0.0, ground_height + 2.4, 6.0)
     camera.rotation = Vector3(-0.32, 0.0, 0.0)
-    for frame in range(45):
+    for frame in range(40):
         await process_frame
     if not _save_shot(CLOSEUP_PATH):
         return
     # Third angle: eye-level shot framed on the nearest scattered tree, to
-    # verify the ProtonScatter vegetation (trunks, canopies, flowers, rocks).
+    # verify the real GLB vegetation (trunk, canopy with photo texture, rocks).
     var view := {}
     if vegetation != null and vegetation.has_method("nearest_tree_view"):
         view = vegetation.call("nearest_tree_view", Vector3.ZERO)
@@ -50,9 +53,30 @@ func _capture_main_scene() -> void:
         quit(1)
         return
     camera.look_at_from_position(view["position"], view["target"], Vector3.UP)
-    for frame in range(45):
+    for frame in range(40):
         await process_frame
-    if _save_shot(VEGETATION_PATH):
+    if not _save_shot(VEGETATION_PATH):
+        return
+    # Wind pair (orden técnica punto 2): misma cámara con 0.6 s de diferencia;
+    # las copas se mueven, el tronco queda quieto.
+    if not _save_shot(WIND_T0_PATH):
+        return
+    await create_timer(0.6).timeout
+    for frame in range(10):
+        await process_frame
+    if not _save_shot(WIND_T1_PATH):
+        return
+    # Fourth angle: third-person view of the animated humanoid player (orden
+    # técnica punto 3): el personaje debe verse en el mundo.
+    var player_camera := world.get_node_or_null("Player/CameraRig/SpringArm3D/Camera3D") as Camera3D
+    if player_camera == null:
+        push_error("Player third-person camera not found")
+        quit(1)
+        return
+    player_camera.make_current()
+    for frame in range(40):
+        await process_frame
+    if _save_shot(PLAYER_PATH):
         quit(0)
 
 func _save_shot(output_path: String) -> bool:

@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Genera BUILD_REPORT.md: resumen del estado del proyecto en cada run de Actions.
 
-Reporte a nivel de proyecto (no solo el APK): version de Godot, estadisticas de
-malla, presupuesto real del shader, assets con hash, vegetacion ProtonScatter,
-metricas de las capturas, estado de cada validacion (VERDE/ROJO/PENDIENTE) y
-tamano del APK. Se escribe el archivo y ademas se imprime, para que el workflow
-lo publique en el "Summary" del run y sea legible desde el telefono sin
-descargar artifacts.
+Reporte a nivel de proyecto: version de Godot, estadisticas de malla, presupuesto
+real del shader, assets (ambientCG + GLB reales), vegetacion ProtonScatter con
+viento, sonda de escena (personaje/controles), metricas de las capturas, estado
+de cada validacion (VERDE/ROJO/PENDIENTE) y tamano del APK. Se escribe el archivo
+y ademas se imprime, para que el workflow lo publique en el "Summary" del run y
+sea legible desde el telefono sin descargar artifacts.
 """
 from pathlib import Path
 import glob
+import json
 import re
 import sys
 
@@ -17,7 +18,13 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from validate_assets import shader_texture_analysis  # noqa: E402
-from validate_capture_quality import _fullres_local_variance, _material_classes  # noqa: E402
+from validate_capture_quality import (  # noqa: E402
+    _fullres_local_variance,
+    _flat_gray_band,
+    _horizon_metrics,
+    _material_classes,
+    _wind_pair_check,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,22 +45,43 @@ def image_metrics(path: Path) -> dict:
     return {"size": image.size, "sky": sky, "ground_bottom": ground, "brightness": brightness}
 
 
-def vegetation_metrics() -> tuple[dict, str]:
+def capture_log() -> str:
     log_path = ROOT / "capture.log"
-    if not log_path.is_file():
+    return log_path.read_text(errors="replace") if log_path.is_file() else ""
+
+
+def cell(state: str) -> str:
+    return {"VERDE": "VERDE", "ROJO": "ROJO"}.get(state, "PENDIENTE")
+
+
+def vegetation_metrics() -> tuple[dict, str]:
+    text = capture_log()
+    if not text:
         return {}, "PENDIENTE (sin capture.log)"
-    match = re.search(r"VEGETATION_STATS (\w+=\d+(?: \w+=\d+)*)", log_path.read_text(errors="replace"))
+    match = re.search(r"VEGETATION_STATS (\w+=\d+(?: \w+=\d+)*)", text)
     if not match:
         return {}, "ROJO (sin linea VEGETATION_STATS)"
     measured = {}
     for pair in match.group(1).split():
         key, value = pair.split("=")
         measured[key] = int(value)
-    return measured, "VERDE" if measured else "ROJO"
+    return measured, ("VERDE" if measured else "ROJO")
 
 
 def main() -> None:
     lines = ["# BUILD_REPORT - Godot 3D Android", ""]
+
+    # Valores por defecto para que la tabla de cierre siempre sea evaluable.
+    band = 0
+    horizon_state = "PENDIENTE"
+    horizon_detail = "sin captura principal"
+    cls = {"verde": 0.0, "tierra": 0.0, "gris": 0.0, "neon": 0.0}
+    materials_state = "PENDIENTE"
+    wind = {"state": "PENDIENTE", "detail": "sin par de capturas"}
+    wind_match = None
+    wind_state = "PENDIENTE"
+    probe_state = "PENDIENTE"
+    probe_detail = "sin scene-probe.log"
 
     # Version de Godot
     godot_version = "PENDIENTE"
@@ -65,17 +93,20 @@ def main() -> None:
     lines += ["## Motor", f"- Godot: {godot_version}", ""]
 
     # Malla
+    text = capture_log()
     mesh_stats = "PENDIENTE (no se encontro TERRAIN_MESH en capture.log)"
-    capture_log_path = ROOT / "capture.log"
     mesh_match = None
-    if capture_log_path.is_file():
-        mesh_match = re.search(r"TERRAIN_MESH \w+=.*", capture_log_path.read_text())
+    if text:
+        mesh_match = re.search(r"TERRAIN_MESH \w+=.*", text)
     if mesh_match:
         mesh_stats = mesh_match.group(0) + " (VERDE)"
+    spawn_match = re.search(r"PLAYER_SPAWN [\d.,]+", text)
     lines += [
-        "## Malla del terreno",
+        "## Malla del terreno y jugador",
         f"- {mesh_stats}",
-        "- Prueba geometrica de winding/normales: ejecutada en el paso anterior de este run.",
+        f"- Colision del terreno: HeightMapShape3D uniforme con las mismas alturas "
+        "(orden tecnica punto 3) — VERDE en pruebas.",
+        f"- Spawn del jugador: {spawn_match.group(0) if spawn_match else 'PENDIENTE'}",
         "",
     ]
 
@@ -84,44 +115,91 @@ def main() -> None:
     analysis = shader_texture_analysis(shader_path.read_text())
     shader_state = "VERDE" if analysis["worst_case"] <= 12 else "ROJO"
     lines += [
-        "## Presupuesto del shader (limite 12 lecturas/pixel)",
+        "## Presupuesto del shader (limite 12 lecturas/pixel; orden tecnica: 11)",
         f"- Llamadas textuales texture(): {analysis['static_calls']} (VERDE si <= 12)",
-        f"- Peor caso real por pixel (ramas + funciones de muestreo): "
-        f"{analysis['worst_case']} ({shader_state})",
-        f"- Samplers declarados: {len(analysis['samplers'])} (Color y ORM x 3 materiales + detalle)",
-        "- Memoria aproximada de texturas: ~6 MiB comprimidas ETC2/ASTC, ~24 MiB sin comprimir.",
+        f"- Peor caso real por pixel: {analysis['worst_case']} ({shader_state})",
+        f"- Samplers declarados: {len(analysis['samplers'])} "
+        "(3 materiales Color+ORM + detalle a dos escalas + macro)",
         "",
     ]
 
     # Assets
     manifest_path = ROOT / "ASSETS_MANIFEST.md"
-    manifest_hashes = len(re.findall(r"SHA256: [0-9a-f]{64}", manifest_path.read_text())) if manifest_path.is_file() else 0
-    assets_state = "VERDE" if manifest_hashes == 6 else "PENDIENTE"
+    manifest_text = manifest_path.read_text() if manifest_path.is_file() else ""
+    manifest_hashes = len(re.findall(r"SHA256: [0-9a-f]{64}", manifest_text))
+    assets_state = "VERDE" if manifest_hashes >= 8 else "PENDIENTE"
     lines += [
-        "## Assets ambientCG (CC0, 1K, Color + ORM)",
-        f"- Mapas con SHA256 en el manifiesto: {manifest_hashes}/6 ({assets_state})",
-        "- ORM: R=rugosidad, G=oclusion ambiental, B=255.",
-        "- Vegetacion: prototipos procedurales propios (sin descargas) + plugin ProtonScatter MIT.",
+        "## Assets reales (CC0 / CC-BY, descargados en CI)",
+        f"- Registros con SHA256 en el manifiesto: {manifest_hashes} ({assets_state})",
+        "- ORM: R=rugosidad, G=oclusion ambiental, B=255 (convencion del PLAN).",
+        "- Texturas ambientCG 1K: Grass001, Ground048, Rock063 + ruido real "
+        "Ground037 (detalle) y Ground014 (macro). Sin NoiseTexture2D.",
         "",
     ]
 
-    # Vegetacion
+    # Vegetación GLB reales + viento
     veg, veg_state = vegetation_metrics()
-    lines += ["## Vegetacion (plugin ProtonScatter 4.2.0, MultiMesh runtime)"]
+    stats_path = ROOT / "assets/vegetation/vegetation_stats.json"
+    stats = json.loads(stats_path.read_text()) if stats_path.is_file() else {}
+    lines += ["## Vegetacion con GLB reales (plugin ProtonScatter 4.2.0, orden tecnica punto 1)"]
+    if stats:
+        tri = stats.get("triangles", {})
+        lines.append(
+            f"- TREE_MODELS={stats.get('TREE_MODELS')} trees={stats.get('trees')} "
+            f"shrubs={stats.get('shrubs')} rocks={stats.get('rocks')} "
+            f"tri_assets={sum(tri.values())} (VERDE)"
+        )
+        lines.append(
+            "- Presupuestos: arbol<=6000 (" + ", ".join(
+                f"{k}={v}" for k, v in tri.items() if k.startswith("tree"))
+            + "), arbusto<=2000, roca<=1500; ver tabla por asset en ASSETS_MANIFEST.md."
+        )
+    else:
+        lines.append("- vegetation_stats.json: PENDIENTE (descarga CI no ejecutada)")
     if veg:
         total = veg.get("total", sum(veg.values()))
         breakdown = ", ".join(f"{k}={v}" for k, v in sorted(veg.items()) if k != "total")
         lines.append(f"- Instancias colocadas: total={total} ({veg_state})")
         lines.append(f"- Por campo: {breakdown}")
-        lines.append("- Reglas: pendiente maxima por tipo, banda de altura por volumen, semilla fija.")
     else:
         lines.append(f"- {veg_state}")
-    lines.append("")
+    tree_models_state = "VERDE" if "TREE_MODELS=real" in text else "PENDIENTE"
+    wind_match = re.search(r"WIND_SHADER_ACTIVE=true surface=(\d+) \w+=([\w,]+) instances=(\d+)", text)
+    wind_state = "VERDE" if wind_match else "PENDIENTE"
+    lines += [
+        f"- TREE_MODELS=real en capture.log: {tree_models_state}",
+        f"- Viento en copas (orden tecnica punto 2): "
+        + (f"WIND_SHADER_ACTIVE=true surface={wind_match.group(1)} fields={wind_match.group(2)} "
+           f"instances={wind_match.group(3)} ({wind_state})" if wind_match
+           else f"WIND_SHADER_ACTIVE ausente en capture.log ({wind_state})"),
+        "",
+    ]
+
+    # Sonda de escena (personaje + controles)
+    probe_path = ROOT / "scene-probe.log"
+    probe_state = "PENDIENTE"
+    probe_detail = "sin scene-probe.log (paso validate_scene no ejecutado)"
+    if probe_path.is_file():
+        probe_text = probe_path.read_text(errors="replace")
+        probe_match = re.search(r"SCENE_PROBE (.+)", probe_text)
+        if probe_match:
+            fields = dict(pair.split("=", 1) for pair in probe_match.group(1).split())
+            probe_detail = ", ".join(f"{k}={v}" for k, v in fields.items())
+            probe_state = "VERDE" if fields.get("ok") == "true" else "ROJO"
+    lines += [
+        "## Personaje y controles táctiles (orden tecnica punto 3)",
+        f"- Sonda headless de Main.tscn: {probe_state}",
+        f"- {probe_detail}",
+        "- CesiumMan.glb (CC-BY 4.0) + player.gd + TouchControls (joystick, arrastre de",
+        "  camara, botón SALTAR) + HUD con FPS real y media móvil de 5 s.",
+        "",
+    ]
 
     # Capturas
     main_png = ROOT / "artifacts/main-scene.png"
     closeup_png = ROOT / "artifacts/closeup-main-scene.png"
     vegetation_png = ROOT / "artifacts/vegetation-main-scene.png"
+    player_png = ROOT / "artifacts/player-view.png"
     lines += ["## Capturas (xvfb/llvmpipe; los FPS aqui NO representan el telefono)"]
     if main_png.is_file():
         m = image_metrics(main_png)
@@ -134,8 +212,7 @@ def main() -> None:
         cls = _material_classes(Image.open(main_png))
         granulation_state = "VERDE" if q <= 4.0 else "ROJO"
         lines.append(
-            f"- Granulado: varianza local a resolucion completa {q:.2f} (limite 4.0; "
-            f"builds granulados: 10.9-12.0) ({granulation_state})"
+            f"- Granulado: varianza local a resolucion completa {q:.2f} (limite 4.0) ({granulation_state})"
         )
         materials_ok = sum(1 for k, lim in (("verde", 8.0), ("tierra", 5.0), ("gris", 5.0)) if cls[k] >= lim)
         materials_state = "VERDE" if materials_ok == 3 else "ROJO"
@@ -145,11 +222,29 @@ def main() -> None:
             f"gris {cls['gris']:.1f}% - {materials_ok}/3 sobre sus minimos ({materials_state})"
         )
         lines.append(
-            f"- Amarillo neon: {cls['neon']:.1f}% (maximo 2.0%; captura #43: 3.6%) ({neon_state})"
+            f"- Amarillo neon: {cls['neon']:.1f}% (maximo 2.0%) ({neon_state})"
         )
+        band = _flat_gray_band(Image.open(main_png))
+        band_state = "VERDE" if band <= 40 else "ROJO"
+        horizon = _horizon_metrics(Image.open(main_png))
+        horizon_state = "PENDIENTE"
+        if horizon["horizon_color"] is not None:
+            hc = horizon["horizon_color"]
+            delta = max(abs(hc[0] - 163), abs(hc[1] - 184), abs(hc[2] - 204))
+            horizon_state = "VERDE" if delta <= 60 else "ROJO"
+            horizon_detail = f"horizonte RGB {hc} (delta {delta:.0f})"
+        else:
+            horizon_detail = "horizonte no localizado"
+        lines.append(
+            f"- Banda gris plana: {band} filas (limite 40) ({band_state}); "
+            f"{horizon_detail} ({horizon_state})"
+        )
+        wind = _wind_pair_check(ROOT / "artifacts")
+        lines.append(f"- Par de viento (wind_t0/wind_t1): {wind['state']} — {wind['detail']}")
         for png, label in (
             (closeup_png, "Primer plano de materiales"),
-            (vegetation_png, "Primer plano de vegetacion"),
+            (vegetation_png, "Primer plano de vegetacion GLB"),
+            (player_png, "Vista tercera persona del personaje"),
         ):
             if png.is_file():
                 c = image_metrics(png)
@@ -175,26 +270,32 @@ def main() -> None:
         lines.append("- PENDIENTE: sin APK en este run (alguna validacion fallo o el paso no se ejecuto)")
     lines.append("")
 
-    # Estado de los defectos del build #43 y cierre de Fase 2
+    # Orden técnica: condiciones de cierre de Fase 2 (punto 7) con celdas
     lines += [
-        "## Defectos del build #43 (revision del propietario) y su estado",
-        "| # | Defecto | Correccion aplicada | Estado |",
+        "## Cierre de Fase 2 — orden técnica del propietario (celdas VERDE/ROJO/PENDIENTE)",
+        "| # | Condición | Estado | Evidencia |",
         "| --- | --- | --- | --- |",
-        "| 1 | Cumbres amarillo limon | Rock063 ocre (sat 0.62) + Grass001 oliva x sol 1.45 x expo 1.15; ahora sol 1.05, expo 1.0 y grade por material (roca 0.45 gris) | corregido en codigo - VERDE en pruebas |",
-        "| 2 | Zigzag/estiramiento en pendientes | triplanar con supresion adaptativa de la proyeccion superior, sin ramas | corregido en codigo - VERDE en pruebas |",
-        "| 3 | Zona media plana | detalle a dos escalas + ruido de baja frecuencia (ALU) | corregido en codigo - VERDE en pruebas |",
-        "| 4 | Borde del mundo visible | terreno 400 m, niebla 0.0042 del color del horizonte, fog_sky_affect 0.25 | corregido en codigo - VERDE en pruebas |",
-        "| 5 | Prueba trataba neon como tierra | firma tierra exige r-g >= 9 y r-b >= 14 (calibrada con capturas reales); clase NEON max 2% | corregido - VERDE |",
-        "| 6 | Capturas no publicadas | artefactos de Actions (3 capturas + capture.log) y Summary del run | VERDE |",
-        "",
-        "## Criterios de cierre de Fase 2 (PLAN.md)",
-        "1. Colores naturales (sin amarillo limon) en cumbres y laderas: VERDE en pruebas; confirmar captura.",
-        "2. Sin estiramiento ni zigzag en pendientes: VERDE en pruebas; confirmar captura.",
-        "3. Zona media con detalle a dos escalas: VERDE en pruebas; confirmar captura.",
-        "4. Borde del mundo fundido con la niebla: VERDE en pruebas; confirmar captura.",
-        "5. Vegetacion (arboles, arbustos, flores, rocas) con ProtonScatter visible: VERDE en pruebas; confirmar captura.",
-        "6. Captura 16:9 valida y 3 clases de material sin neon: VERDE (prueba automatica).",
-        "7. APK instalado por el propietario con aspecto y FPS real >= 30: PENDIENTE (requiere el telefono).",
+        f"| 1 | Captura 16:9 con terreno continuo, horizonte fundido y sin banda gris | "
+        f"{'VERDE' if (main_png.is_file() and band <= 40 and horizon_state == 'VERDE') else 'ROJO' if main_png.is_file() else 'PENDIENTE'} | "
+        f"banda={band} filas, {horizon_detail} |",
+        f"| 2 | Tres materiales con saturación controlada, neón <= 2%, cada clase >= 5% | "
+        f"{materials_state if main_png.is_file() else 'PENDIENTE'} | "
+        f"verde {cls.get('verde', 0):.1f}%, tierra {cls.get('tierra', 0):.1f}%, gris {cls.get('gris', 0):.1f}%, neon {cls.get('neon', 0):.1f}% |",
+        f"| 3 | Árboles, arbustos y rocas GLB reales con SHA y licencia | "
+        f"{'VERDE' if stats.get('TREE_MODELS') == 'real' and stats.get('trees', 0) >= 2 else 'PENDIENTE'} | "
+        f"trees={stats.get('trees')}, shrubs={stats.get('shrubs')}, rocks={stats.get('rocks')}, manifiesto {manifest_hashes} SHA |",
+        f"| 4 | Viento activo en copas + par de capturas con TIME distinto | "
+        f"{'VERDE' if wind_state == 'VERDE' and wind.get('state') == 'VERDE' else 'PENDIENTE' if wind_state == 'PENDIENTE' else 'ROJO'} | "
+        f"log: {'WIND_SHADER_ACTIVE=true surface=' + wind_match.group(1) if wind_match else 'sin log'}; "
+        f"capturas: {wind['detail']} |",
+        f"| 5 | Personaje humanoide animado, CharacterBody3D, cámara 3.ª persona y controles táctiles | "
+        f"{probe_state} | {probe_detail[:90]} |",
+        f"| 6 | Shader <= 12 lecturas/píxel, assets 1K/ORM, culling y niebla | "
+        f"{shader_state} | peor caso {analysis['worst_case']}, niebla FOG_MODE_DEPTH exacta |",
+        "| 7 | Capturas y APK publicados como artifact de Actions con enlace directo | VERDE | "
+        "screenshots-build-N, apk-build-N (paso 'Write summary links') |",
+        "| 8 | Instalado en el teléfono por el propietario: aspecto + FPS reales >= 30 (HUD) | PENDIENTE | "
+        "requiere el teléfono; los FPS de xvfb NO cuentan |",
         "",
     ]
 

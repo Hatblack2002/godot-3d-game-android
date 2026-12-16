@@ -31,11 +31,20 @@
 
 Region de terreno: filas 240-710 de la imagen original 1280x720 (el HUD oscuro,
 arriba a la izquierda, queda fuera de esa banda).
+
+Nuevas pruebas por la orden técnica (punto 4):
+3. Banda gris plana: rechazar si existe una banda horizontal de >5% de la altura
+   con desviación estándar < 0.02, saturación baja y color distinto del cielo
+   superior (el defecto "borde del mundo visible" del build #43).
+4. Horizonte fundido: cielo azul arriba y color del horizonte cercano a
+   (0.64, 0.72, 0.80), la configuración exacta del WorldEnvironment.
+5. Par de viento (opcional): con artifacts/wind_t0.png y wind_t1.png presentes,
+   la región de copa debe cambiar entre capturas y el tronco permanecer quieto.
 """
 from pathlib import Path
 import sys
 
-from PIL import Image
+from PIL import Image, ImageStat
 
 TERRAIN_TOP_FULL = 240   # fila inicial de terreno en la imagen completa (sin HUD)
 W_FULL, H_FULL = 1280, 720
@@ -46,6 +55,105 @@ VERDE_MIN = 8.0
 TIERRA_MIN = 5.0
 GRIS_MIN = 5.0
 NEON_MAX = 2.0
+
+HORIZON_TARGET = (163, 184, 204)  # (0.64, 0.72, 0.80) * 255
+HORIZON_TOLERANCE = 60.0
+BAND_ROW_STD_LIMIT = 5.1          # 0.02 * 255
+BAND_MIN_ROWS = 40                # >5% de 720
+def _flat_gray_band(image: Image.Image) -> int:
+    """Longitud máxima de banda horizontal plana y gris distinta del cielo.
+
+    Una fila es "plana" cuando su desviación estándar de luminancia es < 5.1
+    (0.02), su color medio tiene saturación baja y además NO se parece al cielo
+    superior (el cielo legítimo también es plano, pero es azul).
+    """
+    gray = list(image.convert("L").getdata())
+    rgb = image.convert("RGB")
+    w, h = image.size
+    sky_region = rgb.crop((0, 0, w, max(4, h // 10))).resize((1, 1))
+    sky_color = sky_region.getpixel((0, 0))
+    flat_run = 0
+    max_run = 0
+    for y in range(h):
+        row = gray[y * w:(y + 1) * w]
+        mean = sum(row) / len(row)
+        variance = sum((v - mean) ** 2 for v in row[::4]) / max(1, len(row[::4]))
+        row_std = variance ** 0.5
+        # color medio de la fila (muestreado)
+        row_rgb = [rgb.getpixel((x, y)) for x in range(8, w - 8, max(1, w // 24))]
+        r = sum(p[0] for p in row_rgb) / len(row_rgb)
+        g = sum(p[1] for p in row_rgb) / len(row_rgb)
+        b = sum(p[2] for p in row_rgb) / len(row_rgb)
+        saturation = max(r, g, b) - min(r, g, b)
+        differs_from_sky = abs(r - sky_color[0]) + abs(g - sky_color[1]) + abs(b - sky_color[2]) > 60
+        if row_std < BAND_ROW_STD_LIMIT and saturation < 20 and differs_from_sky:
+            flat_run += 1
+            max_run = max(max_run, flat_run)
+        else:
+            flat_run = 0
+    return max_run
+
+
+def _horizon_metrics(image: Image.Image) -> dict:
+    """Cielo azul arriba y color del horizonte cercano a (0.64, 0.72, 0.80)."""
+    rgb = image.convert("RGB")
+    w, h = rgb.size
+    top = rgb.crop((0, 0, w, h // 8)).resize((1, 1)).getpixel((0, 0))
+    # Primera fila desde arriba donde menos de la mitad de los píxeles son cielo.
+    horizon_row = None
+    small = rgb.resize((160, 90))
+    sp = small.load()
+    for y in range(90):
+        sky_count = sum(1 for x in range(160) if (sp[x, y][2] - sp[x, y][1]) > 6 and (sp[x, y][2] - sp[x, y][0]) > 14)
+        if sky_count < 80:
+            horizon_row = int(y * h / 90.0)
+            break
+    horizon_color = None
+    if horizon_row is not None:
+        y0 = max(0, horizon_row - 8)
+        y1 = min(h, horizon_row + 8)
+        region = rgb.crop((0, y0, w, y1)).resize((1, 1))
+        horizon_color = region.getpixel((0, 0))
+    return {"top": top, "horizon_row": horizon_row, "horizon_color": horizon_color}
+
+
+def _wind_pair_check(directory: Path) -> dict:
+    """Diferencia de píxeles entre wind_t0 y wind_t1 en copa y en tronco."""
+    t0_path = directory / "wind_t0.png"
+    t1_path = directory / "wind_t1.png"
+    if not (t0_path.is_file() and t1_path.is_file()):
+        return {"state": "PENDIENTE", "detail": "sin par de capturas de viento"}
+    a = Image.open(t0_path).convert("L")
+    b = Image.open(t1_path).convert("L")
+    if a.size != b.size:
+        return {"state": "ROJO", "detail": f"tamaños distintos {a.size} vs {b.size}"}
+    w, h = a.size
+    crown_a = a.crop((w // 4, h // 10, 3 * w // 4, int(h * 0.55)))
+    crown_b = b.crop((w // 4, h // 10, 3 * w // 4, int(h * 0.55)))
+    trunk_a = a.crop((int(w * 0.35), int(h * 0.55), int(w * 0.65), int(h * 0.85)))
+    trunk_b = b.crop((int(w * 0.35), int(h * 0.55), int(w * 0.65), int(h * 0.85)))
+    crown_diff = _mean_abs_diff(crown_a, crown_b)
+    trunk_diff = _mean_abs_diff(trunk_a, trunk_b)
+    print(f"WIND_PIXEL_DIFF crown={crown_diff:.2f} trunk={trunk_diff:.2f}")
+    if crown_diff < 0.5:
+        return {"state": "ROJO", "detail": f"copas sin movimiento (diff {crown_diff:.2f} < 0.5); "
+                "el shader de viento no se aplicó o TIME no avanza"}
+    if trunk_diff > crown_diff:
+        return {"state": "ROJO", "detail": (
+            f"el tronco se mueve mas que la copa (trunk {trunk_diff:.2f} > crown {crown_diff:.2f})")}
+    return {"state": "VERDE", "detail": f"copa diff={crown_diff:.2f}, tronco diff={trunk_diff:.2f} (tronco quieto)"}
+
+
+def _mean_abs_diff(a: Image.Image, b: Image.Image) -> float:
+    pa = list(a.getdata())
+    pb = list(b.getdata())
+    step = max(1, len(pa) // 40000)
+    total = 0.0
+    count = 0
+    for i in range(0, len(pa), step):
+        total += abs(pa[i] - pb[i])
+        count += 1
+    return total / max(1, count)
 
 
 def _fullres_local_variance(image: Image.Image) -> float:
@@ -109,7 +217,7 @@ def main() -> None:
     print(
         "MATERIAL_CLASSES " + " ".join(f"{k}={v:.1f}%" for k, v in classes.items())
         + f" (minimos: verde {VERDE_MIN}%, tierra {TIERRA_MIN}%, gris {GRIS_MIN}%; "
-        + f"maximo neon {NEON_MAX}%)"
+        + f"maximo neon {NEON_MAX}% )"
     )
 
     failures = []
@@ -140,10 +248,46 @@ def main() -> None:
             "(197,201,105)). Bajar saturacion/exposicion hasta tonos naturales."
         )
 
+    # Orden técnica punto 4: sin banda gris plana y horizonte fundido.
+    band = _flat_gray_band(image)
+    print(f"HORIZON_BAND_METRICS flat_gray_rows={band} (limite {BAND_MIN_ROWS})")
+    if band > BAND_MIN_ROWS:
+        failures.append(
+            f"Banda gris plana de {band} filas (> {BAND_MIN_ROWS}): el borde del "
+            "mundo o una franja de niebla sin color del horizonte sigue visible."
+        )
+    horizon = _horizon_metrics(image)
+    top_color = horizon["top"]
+    print(
+        f"SKY_METRICS top_rgb={top_color} horizon_row={horizon['horizon_row']} "
+        f"horizon_rgb={horizon['horizon_color']} target={HORIZON_TARGET}"
+    )
+    if not (top_color[2] - top_color[1] > 6 and top_color[2] - top_color[0] > 14):
+        failures.append(
+            f"El cielo superior no es azul (RGB {top_color}): se exige cielo azul arriba"
+        )
+    if horizon["horizon_color"] is None:
+        failures.append("No se localizó el horizonte cielo/terreno en la captura")
+    else:
+        hc = horizon["horizon_color"]
+        delta = max(abs(hc[0] - HORIZON_TARGET[0]), abs(hc[1] - HORIZON_TARGET[1]), abs(hc[2] - HORIZON_TARGET[2]))
+        if delta > HORIZON_TOLERANCE:
+            failures.append(
+                f"Color del horizonte {hc} lejos de {HORIZON_TARGET} (delta {delta:.0f} > "
+                f"{HORIZON_TOLERANCE:.0f}): la transición no está fundida al color de niebla"
+            )
+
+    # Orden técnica punto 2 (opcional): par de capturas de viento.
+    wind = _wind_pair_check(Path(path).resolve().parent)
+    print(f"WIND_PAIR_CHECK state={wind['state']} {wind['detail']}")
+    if wind["state"] == "ROJO":
+        failures.append("Par de viento: " + wind["detail"])
+
     if failures:
         print("\n".join(failures), file=sys.stderr)
         raise SystemExit(1)
-    print("PASS: granulado bajo el umbral, 3 clases de material y sin amarillo neon.")
+    print("PASS: granulado bajo el umbral, 3 clases de material, sin amarillo neon,")
+    print("      sin banda gris plana y horizonte fundido al color de niebla.")
 
 
 if __name__ == "__main__":

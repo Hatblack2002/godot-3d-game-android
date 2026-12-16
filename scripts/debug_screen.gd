@@ -1,6 +1,7 @@
 extends Control
-const BUILD_VERSION := "0.4.0"
+const BUILD_VERSION := "0.4.1"
 var diagnostics_label: Label
+var _fps_samples: Array = []  # [tiempo, fps]
 
 func _ready() -> void:
         mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -34,8 +35,24 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
         _update_diagnostics()
 
+func _moving_average_fps() -> float:
+        # Media móvil de 5 s (orden técnica punto 3): muestra y descarta
+        # muestras con más de 5 s de antigüedad.
+        var now := Time.get_ticks_msec() / 1000.0
+        var fps := float(Engine.get_frames_per_second())
+        if fps > 0.0:
+                _fps_samples.append([now, fps])
+        while not _fps_samples.is_empty() and now - _fps_samples[0][0] > 5.0:
+                _fps_samples.pop_front()
+        if _fps_samples.is_empty():
+                return 0.0
+        var total := 0.0
+        for sample in _fps_samples:
+                total += sample[1]
+        return total / _fps_samples.size()
+
 func _update_diagnostics() -> void:
         if diagnostics_label == null:
                 return
         var memory_mb := float(Performance.get_monitor(Performance.MEMORY_STATIC)) / 1048576.0
-        diagnostics_label.text = "FPS: %d   MEM: %.1f MB\nBUILD: %s   TERRENO: 400 x 400 m" % [Engine.get_frames_per_second(), memory_mb, BUILD_VERSION]
+        diagnostics_label.text = "FPS: %d   MEDIA 5s: %.0f   MEM: %.1f MB\nBUILD: %s   TERRENO: 400 x 400 m" % [Engine.get_frames_per_second(), _moving_average_fps(), memory_mb, BUILD_VERSION]
