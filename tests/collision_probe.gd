@@ -108,6 +108,10 @@ func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
         player.set("input_dir", Vector2(0.0, 0.5))
         var min_dist := INF
         var penetrations := 0
+        var required_max := 0.0
+        var required_min := INF
+        var debug_frames := 0
+        var mgr := world.get_node_or_null("CollisionManager")
         for frame in range(180):
                 await physics_frame
                 var flat := Vector2(player.global_position.x - origin.x,
@@ -115,9 +119,8 @@ func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
                 min_dist = minf(min_dist, flat.length())
                 # CRITERIO DE PENETRACION (no de distancia al origen): en cada
                 # frame, la distancia horizontal del jugador al centro debe ser
-                # >= soporte local del hull en ESA direccion + radio de capsula
-                # - tolerancia de resbalado. Resbalar ALREDEDOR es correcto;
-                # meterse dentro del volumen NO.
+                # >= soporte local del hull en ESA direccion + radio de capsula.
+                # Resbalar ALREDEDOR es correcto; meterse dentro del volumen NO.
                 var required := 0.0
                 if flat.length() > 0.01:
                         var u := flat.normalized()
@@ -128,15 +131,24 @@ func _test_prop(world: Node, player: CharacterBody3D, registry: Array,
                                         required = maxf(required, absf(p.x * u.x + p.z * u.y))
                 else:
                         required = 999.0
+                required_max = maxf(required_max, required)
+                if required < INF and required > 0.0:
+                        required_min = minf(required_min, required)
                 if flat.length() < required + 0.05:
                         penetrations += 1
+                        if debug_frames < 3:
+                                debug_frames += 1
+                                print("COLLISION_DEBUG proto=%s frame=%d flat=%.2f required=%.2f points=%d scale=%.2f yaw=%.2f active_bodies=%d" % [
+                                        proto, frame, flat.length(), required,
+                                        hull_points.size(), scale, float(best["yaw"]),
+                                        (mgr.get("_active") as Dictionary).size() if mgr != null else -1])
         player.set("input_dir", Vector2.ZERO)
         for frame in range(10):
                 await physics_frame
         var crossed_center := penetrations > 0
         var blocked := not crossed_center
-        print("COLLISION_TEST proto=%s kind=%s min_dist=%.2f penetrations=%d crossed=%s blocked=%s ok=%s" % [
-                        proto, kind, min_dist, penetrations,
+        print("COLLISION_TEST proto=%s kind=%s min_dist=%.2f penetrations=%d required_max=%.2f required_min=%.2f crossed=%s blocked=%s ok=%s" % [
+                        proto, kind, min_dist, penetrations, required_max, required_min,
                         "true" if crossed_center else "false",
                         "true" if blocked else "false",
                         "true" if blocked else "false"])
