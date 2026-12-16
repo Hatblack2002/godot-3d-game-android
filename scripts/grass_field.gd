@@ -182,7 +182,7 @@ func _rescatter(center: Vector3) -> void:
                 var count := int(round(float(GRASS_COUNT) * float(species["share"])))
                 var multimesh: MultiMesh
                 if index >= _multimeshes.size():
-                        multimesh := MultiMesh.new()
+                        multimesh = MultiMesh.new()
                         multimesh.transform_format = MultiMesh.TRANSFORM_3D
                         multimesh.mesh = data["mesh"]
                         multimesh.instance_count = count
