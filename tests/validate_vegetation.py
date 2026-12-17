@@ -33,16 +33,16 @@ ROOT = Path(__file__).resolve().parents[1]
 # tras calibrar con los candidatos reales de la mascara de terreno (runs 90-91).
 # de altura/pendiente descartan puntos de la rejilla determinista).
 MINIMUMS = {
-    "pines": 30,
-    "broadleaftrees": 35,
-    "shrubs_a": 80,
-    "shrubs_b": 75,
-    "rocks_a": 40,
-    "rocks_b": 40,
-    "rocks_c": 40,
-    "flowerswhite": 85,
-    "flowersyellow": 70,
-    "flowersred": 55,
+    "pines": 60,
+    "broadleaftrees": 55,
+    "shrubs_a": 150,
+    "shrubs_b": 130,
+    "rocks_a": 50,
+    "rocks_b": 50,
+    "rocks_c": 50,
+    "flowerswhite": 120,
+    "flowersyellow": 100,
+    "flowersred": 80,
 }
 
 
@@ -213,8 +213,9 @@ if log_path.is_file():
     grass_match = re.search(r"GRASS_3D active=true instances=(\d+)", log_text)
     if grass_match:
         print(f"GRASS_MEASURED instances={grass_match.group(1)}")
-        if int(grass_match.group(1)) < 900:
-            errors.append("GRASS_3D con menos de 900 instancias (pasto 3D insuficiente)")
+        if int(grass_match.group(1)) < 600:
+            errors.append("GRASS_3D con menos de 600 instancias (pasto 3D insuficiente; "
+                          "el diseño ORDEN 0.7 son ~850 en radio 26 m)")
     else:
         errors.append("capture.log sin GRASS_3D active=true (el pasto 3D no se construyo)")
     wind_match = re.search(r"WIND_SHADER_ACTIVE=true surface=(\d+) \w+=([\w,]+) instances=(\d+)", log_text)
