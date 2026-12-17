@@ -587,9 +587,16 @@ func _create_cabins() -> void:
         # ORDEN 0.7 punto 11: DOS cabañas enterables cerca del spawn (agua y
         # árboles alrededor), sobre terreno llano.
         var spawn := spawn_position
-        var offsets: Array[Vector3] = [Vector3(26.0, 0, 18.0), Vector3(-34.0, 0, 30.0)]
+        var offsets: Array[Vector3] = [
+                Vector3(26.0, 0, 18.0),
+                Vector3(-34.0, 0, 30.0),
+                Vector3(-28.0, 0, -26.0),
+                Vector3(30.0, 0, -24.0),
+        ]
         var built := 0
         for offset in offsets:
+                if built >= 2:
+                        break
                 var position: Vector3 = spawn + offset
                 var ground := height_at(position.x, position.z)
                 if ground < 1.5 or slope_angle_deg(position.x, position.z) > 6.0:

@@ -249,6 +249,7 @@ func _setup_projection_targets() -> void:
 func _calibrate_viewmodel() -> void:
         if _arms_skeleton == null:
                 return
+        _setup_projection_targets()
         var idx_l := _arms_skeleton.find_bone(BONE_HAND_L)
         var idx_r := _arms_skeleton.find_bone(BONE_HAND_R)
         if idx_l < 0 or idx_r < 0:

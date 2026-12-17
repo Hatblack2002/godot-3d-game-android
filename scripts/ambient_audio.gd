@@ -46,8 +46,8 @@ func _ready() -> void:
         _shore.max_db = 3.0
         _shore.volume_db = -6.0
         _shore.position = shore_position
-        _shore.play()
         add_child(_shore)
+        _shore.play()
         print("AMBIENT_SETUP buses=Ambient|SFX wind=true birds=true crickets=true shore=true day_length=%.0f" % DAY_LENGTH)
 
 

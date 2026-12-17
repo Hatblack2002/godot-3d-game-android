@@ -31,6 +31,8 @@ const FURNITURE := {
 }
 const MODULE := 2.0      # rejilla KayKit de 2 m
 const WALL_HEIGHT := 2.0
+const DOOR_PIVOT_SCRIPT := preload("res://scripts/door_pivot.gd")
+const DOOR_COLLISION_SCRIPT := preload("res://scripts/door_collision.gd")
 var door_open := false
 var _door_pivot: Node3D
 var _door_body: StaticBody3D
@@ -127,6 +129,8 @@ func _build_door(doorway_position: Vector3) -> void:
         # montada sobre bisagra en el borde del vano. La colisión vive en la
         # hoja y SOLO bloquea cuando la puerta está cerrada.
         _door_pivot = Node3D.new()
+        _door_pivot.set_script(DOOR_PIVOT_SCRIPT)
+        _door_pivot.set("cabin", self)
         _door_pivot.name = "DoorPivot"
         _door_pivot.position = doorway_position + Vector3(-1.0, 0, 0)
         add_child(_door_pivot)
@@ -137,6 +141,8 @@ func _build_door(doorway_position: Vector3) -> void:
         leaf.rotation.y = PI * 0.5
         _door_pivot.add_child(leaf)
         _door_body = StaticBody3D.new()
+        _door_body.set_script(DOOR_COLLISION_SCRIPT)
+        _door_body.set("cabin", self)
         _door_body.name = "DoorCollision"
         _door_body.collision_layer = 1
         var shape := CollisionShape3D.new()
@@ -146,9 +152,11 @@ func _build_door(doorway_position: Vector3) -> void:
         shape.position = Vector3(0.45, WALL_HEIGHT * 0.5, 0)
         _door_body.add_child(shape)
         _door_pivot.add_child(_door_body)
-        # Etiqueta interactuable (el INTERACT del jugador la abre/cierra).
+        # Etiqueta interactuable en pivote y colisionador (el botón USAR la abre/cierra).
         _door_pivot.add_to_group("interactable")
         _door_pivot.set_meta("interact", "door")
+        _door_body.add_to_group("interactable")
+        _door_body.set_meta("interact", "door")
         _door_sound = AudioStreamPlayer3D.new()
         _door_sound.bus = "SFX"
         _door_sound.stream = load("res://assets/audio_ambient/jump.ogg")
@@ -165,7 +173,7 @@ func interact() -> void:
         tween.tween_property(_door_pivot, "rotation:y",
                         PI * 0.62 if door_open else 0.0, 0.45) \
                 .set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-        _door_body.collision_layer = 0 if door_open else 1
+        _door_body.collision_layer = 4 if door_open else 1
         if _door_sound != null:
                 _door_sound.play()
         print("DOOR_%s open=%s" % ["OPEN" if door_open else "CLOSE", "true" if door_open else "false"])
