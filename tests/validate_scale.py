@@ -48,13 +48,13 @@ EYE_TARGET = 1.65
 
 def read_logs() -> str:
     texts = []
-    for name in ("scene-probe.log", "capture.log"):
+    for name in ("scene-probe.log", "capture.log", "startup.log"):
         path = ROOT / name
         if path.is_file():
             texts.append(path.read_text(errors="replace"))
     if not texts:
-        raise SystemExit("FAIL: no hay scene-probe.log ni capture.log; ejecuta "
-                         "validate_scene.py antes de validate_scale.py")
+        raise SystemExit("FAIL: no hay scene-probe.log ni capture.log ni startup.log; "
+                         "ejecuta validate_scene.py antes de validate_scale.py")
     return "\n".join(texts)
 
 

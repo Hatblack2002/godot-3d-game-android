@@ -106,7 +106,9 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          GODOT_BIN="./Godot_v4.8-stable_linux.x86_64" python3 tests/validate_scene.py 2>&1 | tee scene-probe.log
+          # El script ESCRIBE scene-probe.log COMPLETO (validate_scale necesita
+          # las SCALE_AUDIT del inicio); sin tee para no truncar el archivo.
+          GODOT_BIN="./Godot_v4.8-stable_linux.x86_64" python3 tests/validate_scene.py
 
       # ORDEN 0.7 punto 1: auditoría de escala MEDIDA (tabla de alturas sobre
       # las mallas nativas; FALLA si el pasto supera la mitad de los ojos).
