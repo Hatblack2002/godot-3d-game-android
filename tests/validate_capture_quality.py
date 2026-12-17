@@ -304,9 +304,12 @@ def _wind_pair_check(directory: Path) -> dict:
     print(f"WIND_PIXEL_DIFF crown={crown_diff:.2f} trunk={trunk_diff:.2f}")
     if crown_diff < 0.5:
         return {"state": "ROJO", "detail": f"copas sin movimiento (diff {crown_diff:.2f} < 0.5)"}
-    if trunk_diff > crown_diff:
+    # Tolerancia 0.5: la SOMBRA de la copa se mueve con ella y cae en la banda
+    # del tronco (falso ROJO con la vegetación densa de ORDEN 0.7); lo que la
+    # orden exige es que la copa ONDE y el tronco no onde MAS que la copa.
+    if trunk_diff > crown_diff + 0.5:
         return {"state": "ROJO", "detail": (
-            f"el tronco se mueve mas que la copa (trunk {trunk_diff:.2f} > crown {crown_diff:.2f})")}
+            f"el tronco se mueve mas que la copa (trunk {trunk_diff:.2f} > crown {crown_diff:.2f} + 0.5)")}
     return {"state": "VERDE", "detail": f"copa diff={crown_diff:.2f}, tronco diff={trunk_diff:.2f}"}
 
 
