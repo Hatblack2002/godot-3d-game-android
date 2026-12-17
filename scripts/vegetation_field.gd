@@ -24,7 +24,7 @@ const SECTORS_PER_SIDE := 4  # 4x4 sectores de 250 m = 1000 m
 const HALF_WORLD := 500.0
 const SPAWN_EXCLUSION := 12.0
 const SECTOR_VIS_DIST := 260.0
-const WIND_STRENGTH := 0.10
+const WIND_STRENGTH := 0.16 # Más recorrido visible en copa; el tronco conserva su material estático.
 # ORDEN 0.7 punto 4: LOS ARBOLES usan una rejilla FINA de 8x8 (125 m) con
 # impostores: real < 110 m, impostor 110-240 m, oculto > 240 m.
 const TREE_SECTOR_SIZE := 125.0
