@@ -236,7 +236,7 @@ func _water_distance(x: float, z: float) -> float:
                 var dir := Vector2(cos(angle), sin(angle))
                 for step in range(90):
                         var sample := Vector2(x, z) + dir * (float(step) + 1.0) * 2.0
-                        if absf(sample.x) > HALF_WORLD or absf(sample.y) > HALF_WORLD:
+                        if absf(sample.x) > HALF or absf(sample.y) > HALF:
                                 continue
                         if height_at(sample.x, sample.y) < -0.3:
                                 best = minf(best, (float(step) + 1.0) * 2.0)

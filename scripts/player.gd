@@ -200,10 +200,12 @@ func _calibrate_viewmodel() -> void:
                 push_error("Calibración sin huesos de mano")
                 return
         var inv := view_model.global_transform.affine_inverse()
-        var hand_l := inv * (_arms_skeleton.global_transform
-                        * _arms_skeleton.get_bone_global_pose(idx_l))
-        var hand_r := inv * (_arms_skeleton.global_transform
-                        * _arms_skeleton.get_bone_global_pose(idx_r))
+        # get_bone_global_pose devuelve Transform3D: el ORIGEN es la posición del
+        # hueso en espacio del viewmodel (calibración de manos).
+        var hand_l := (inv * (_arms_skeleton.global_transform
+                        * _arms_skeleton.get_bone_global_pose(idx_l))).origin
+        var hand_r := (inv * (_arms_skeleton.global_transform
+                        * _arms_skeleton.get_bone_global_pose(idx_r))).origin
         var separation := absf(hand_l.x - hand_r.x)
         if separation < 0.02:
                 separation = 0.02

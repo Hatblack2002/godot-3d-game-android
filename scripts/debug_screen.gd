@@ -42,14 +42,17 @@ func _process(delta: float) -> void:
         _perf_timer += delta
         if _perf_timer >= 2.0:
                 _perf_timer = 0.0
-                var draw_calls := RenderingServer.get_rendering_info(
-                                RenderingServer.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
-                var primitives := RenderingServer.get_rendering_info(
-                                RenderingServer.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
-                var objects := RenderingServer.get_rendering_info(
-                                RenderingServer.RENDER_TOTAL_OBJECTS_IN_FRAME)
-                var vertices := RenderingServer.get_rendering_info(
-                                RenderingServer.RENDER_TOTAL_VERTICES_IN_FRAME)
+                # Performance.get_monitor: los contadores RENDER_* existen en los
+                # tres renderers; en llvmpipe el FPS es inválido pero draw calls
+                # y primitivas son válidos y comparables con el móvil.
+                var draw_calls := int(Performance.get_monitor(
+                                Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+                var primitives := int(Performance.get_monitor(
+                                Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+                var objects := int(Performance.get_monitor(
+                                Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+                var vertices := int(Performance.get_monitor(
+                                Performance.RENDER_TOTAL_VERTICES_IN_FRAME))
                 print("PERF fps=%d draw_calls=%d primitives=%d objects=%d vertices=%d" % [
                                 Engine.get_frames_per_second(), draw_calls,
                                 primitives, objects, vertices])
