@@ -437,3 +437,65 @@ Cambios aplicados (build 0.6.0):
 ## 8. Archivo `token`
 
 Existe un archivo vacío `token` como marcador solicitado por el propietario. **No guardar ni commitear tokens, claves API, PAT, contraseñas ni credenciales en este archivo.** Para Actions, usar GitHub Secrets; para desarrollo local, variables de entorno o un gestor seguro. Si el nuevo agente necesita una credencial, debe pedir al propietario que la configure de forma segura, nunca que la pegue en el repositorio.
+
+## 9. ORDEN 0.7 — correcciones y vida del mundo (build 0.7.0)
+
+Estado: Bloque A implementado (puntos 1-7); Bloque B (puntos 8-12) despues de
+verificar el Bloque A en CI y en el telefono del propietario. Nada se cierra
+sin prueba en el telefono.
+
+Cambios aplicados (0.7.0):
+
+1. **Escala (punto 1):** cápsula 1,75 m (centro 0,875) y ojos 1,65 m. Pasto
+   30-60 cm (species 0,52/0,38 m con variación 0,85-1,15 -> max 0,598 m < 0,825 m
+   = mitad de los ojos; prueba `validate_scale.py` FALLA si se supera). Flores
+   ~0,41 m (20-50 cm). Rocas 0,43-1,97 m (target 1,2, var 1,28). Arbustos
+   0,78-1,46 m. Pinos 9,8-18,2 m (target 14,0). Frondosos 6,3-11,7 m (target 9,0).
+   La auditoría imprime SCALE_AUDIT con alturas medidas de las mallas nativas.
+2. **Brazos (punto 2):** viewmodel = assets/arms/fp_arms.glb (Sketchfab "FP
+   arms" de DJMaasen, CC-BY 4.0; 9860 tris, 60 huesos, 3 texturas PBR, sin
+   animaciones; texturas re-procesadas a 1K webp con gltf-transform 4.5.1
+   fijado, SIN simplify). Animaciones PROCEDURALES por código (idle con
+   respiración, walk, run, jump, fall, swim, crouch) sobre Skeleton3D +
+   autocalibración de manos (HAND_TARGET en espacio de vista; brazos abajo a
+   los lados, manos al frente, centro libre). fov_override=58 y z_clip_scale=
+   0.40 (NUNCA no_depth_test). El caballero queda FUERA del juego (GLB
+   eliminado). Créditos con licencia/autor/URL en el HUD (botón CRÉDITOS) y en
+   ASSETS_MANIFEST.md (SHA del original del espejo + del procesado).
+3. **Agua (punto 3):** diagnóstico en 2 líneas dentro del propio shader:
+   espuma saturada por column<2,6 m + sesgo shore_foam*0.5 (blanco opaco en
+   todo lago/estante) y fresnel al 75% hacia gris claro. Corregido: espuma
+   banda <0,9 m sin sesgo, deep/shallow azul-verdosos oscureciendo con la
+   profundidad, alfa 0,55 en orillas, fresnel 35% a gris azul oscuro, specular
+   0,25. Prueba WATER_WHITE < 5% blancos puros en zona de agua.
+4. **Optimización (punto 4):** PERF (draw calls/primitivas/objetos/vértices)
+   cada 2 s en el HUD y capture.log. Pasto 850 matas en radio 26 m con fade.
+   Árboles: rejilla fina 8x8 de 125 m con IMPOSTORES (billboard de una
+   textura horneada del prototipo real por campo: real <110 m, impostor
+   110-240 m, oculto >240 m). Terreno: UNA malla tosca global (36x36, 2592
+   tris, 1 draw call) sustituye los chunks >460 m. Sombras: 2048, distancia
+   85 m, PSSM2, blur 0,5. Texturas ETC2/ASTC ya activas. El mapa NO se redujo.
+5. **Memoria (punto 5):** cadena /proc/self/status VmRSS -> OS.get_memory_info()
+   -> Performance MEMORY_STATIC, con fuente visible en el HUD (MEM: x MB
+   (proc_rss|system|static)). El monitor estático del motor daba 0.0 en el
+   exportado Android de release.
+6. **Control (punto 6):** TouchControls rehecho con _input() global por ÍNDICE
+   de dedo (anti toques fantasma: release Y cancel limpian siempre): joystick
+   FLOTANTE en la mitad izquierda con zona muerta 14% y rampa suave, mirar por
+   arrastre en la derecha con sensibilidad AJUSTABLE (slider 0,003-0,020,
+   persistente user://settings.cfg), multitoque simultáneo mover+mirar, botones
+   SALTAR/CORRER (mantener)/AGACHARSE (alternar)/USAR + AJUSTES/CRÉDITOS.
+7. **Spawn (punto 7):** find_spawn() busca PRADO: llano <2,5 grados, peso de
+   hierba replicado del splat >=0,55, agua a <190 m, banda de pinos 2,8-14 m;
+   imprime SPAWN_AUDIT y captura spawn.png. Caballero eliminado del APK.
+8. **Seguridad (punto 12):** el archivo `token` HABÍA sido commiteado
+   históricamente con un blob de 41 bytes con forma de PAT (hash distinto del
+   token activo de push). Se purgó de TODA la historia (filter-branch +
+   gc) y se hizo force-push de main y tags; el marcador local queda sin
+   trackear y .gitignore lo bloquea. Ningún patrón de secreto queda en los
+   archivos trackeados; el contenido nunca se imprimió en logs.
+
+Pruebas nuevas: validate_scale.py (tabla de escalas + anti-pasto-alto),
+SCENE_PROBE ampliada (cápsula/ojos, vm_calibrated, no_knight_body, 6 botones,
+slider, créditos DJMaasen, far_mesh, dead_zone), WATER_WHITE, PERF, IMPOSTOR,
+VM_CAPTURE, SPAWN_AUDIT, 12 capturas (nuevas: spawn.png, water-shore.png).
