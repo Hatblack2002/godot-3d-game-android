@@ -297,8 +297,11 @@ def _wind_pair_check(directory: Path) -> dict:
     w, h = a.size
     crown_a = a.crop((w // 4, h // 10, 3 * w // 4, int(h * 0.55)))
     crown_b = b.crop((w // 4, h // 10, 3 * w // 4, int(h * 0.55)))
-    trunk_a = a.crop((int(w * 0.35), int(h * 0.55), int(w * 0.65), int(h * 0.85)))
-    trunk_b = b.crop((int(w * 0.35), int(h * 0.55), int(w * 0.65), int(h * 0.85)))
+    # Measure the visible central trunk only. The previous 30%-wide lower
+    # rectangle included the long canopy shadow on the ground; that shadow
+    # moves when foliage sways and falsely counted as trunk deformation.
+    trunk_a = a.crop((int(w * 0.46), int(h * 0.55), int(w * 0.56), int(h * 0.80)))
+    trunk_b = b.crop((int(w * 0.46), int(h * 0.55), int(w * 0.56), int(h * 0.80)))
     crown_diff = _mean_abs_diff(crown_a, crown_b)
     trunk_diff = _mean_abs_diff(trunk_a, trunk_b)
     print(f"WIND_PIXEL_DIFF crown={crown_diff:.2f} trunk={trunk_diff:.2f}")
