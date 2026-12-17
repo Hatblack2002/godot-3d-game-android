@@ -70,10 +70,15 @@ void fragment() {
             + (0.5 + 0.25 * sin(world_pos.x * 0.13 + macro * 5.2)
                    + 0.25 * cos(world_pos.z * 0.11 - macro * 4.6)) * 0.20,
             0.0, 1.0);
-    float soil_core = smoothstep(0.55, 0.73, organic_patch);
-    float soil_w = smoothstep(0.54, 0.78, macro) * 0.65;
-    soil_w *= (1.0 - meadow * 0.78);
-    soil_w = max(soil_w, ring * 0.80);
+    // Build #130 showed 0.0% detectable soil in diagnostic-aerial.png:
+    // the previous 0.55-0.78 thresholds suppressed the soil layer on gentle
+    // terrain. Lower the noise thresholds and let broad meadow clearings form
+    // irregular soil patches without adding texture reads.
+    float soil_core = smoothstep(0.45, 0.65, organic_patch);
+    float soil_w = smoothstep(0.43, 0.68, macro) * 0.72;
+    soil_w = max(soil_w, soil_core * 0.48);
+    soil_w *= (1.0 - meadow * 0.55);
+    soil_w = max(soil_w, ring * 0.90);
     soil_w = max(soil_w, soil_core * (1.0 - smoothstep(0.20, 0.32, slope)) * 0.86);
     soil_w *= (1.0 - rock_w) * (1.0 - sand_w);
 
