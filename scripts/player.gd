@@ -52,12 +52,16 @@ const BUOYANCY_TARGET_DEPTH := 1.15
 const ARMS_SCENE := "res://assets/arms/fp_arms.glb"
 const VM_FOV := 58.0
 const VM_Z_CLIP := 0.40
-# Objetivo de las MANOS en espacio de vista de la cámara (x simétrico):
-# renderizado con fov_override=58 y z_clip=0.40 caen en ~55% del ancho y
-# ~75% bajo el centro por lado (brazos abajo a los lados, centro libre).
-const HAND_TARGET_X := 0.076
-const HAND_TARGET_Y := -0.10
-const HAND_TARGET_Z := -0.62
+# Objetivo de las MANOS en espacio de vista. La composición en pantalla se
+# define por NDC (fracciones del semiancho/semialto): manos a ±48% del
+# semiancho y 61% bajo el centro -> costados inferiores con el centro libre.
+# gl_compatibility NO aplica fov_override ni z_clip_scale (solo Forward+/
+# Mobile), así que los targets se calculan POR RENDERER con la proyección que
+# de verdad se usará: los capturas de CI (compat) y el teléfono (mobile)
+# muestran LA MISMA composición.
+const HANDS_NDC_X := 0.48
+const HANDS_NDC_Y := -0.61
+const HANDS_DEPTH := 0.55      # profundidad de vista de las manos
 const BONE_ARM_L := "arm.L_01"
 const BONE_ARM_R := "arm.R_021"
 const BONE_ELBOW_L := "elbow.L_02"
@@ -67,6 +71,11 @@ const BONE_FOREARM_R := "forearm.R_023"
 const BONE_HAND_L := "hand.L_04"
 const BONE_HAND_R := "hand.R_024"
 const BONE_CHEST := "chest_00"
+
+# Targets de vista por renderer (se fijan en _setup_projection_targets).
+var _hand_target_x := 0.202
+var _hand_target_y := -0.257
+var _hand_target_z := -0.55
 
 @onready var camera: Camera3D = $CameraRig/Pitch/Camera3D
 @onready var pitch_node: Node3D = $CameraRig/Pitch
@@ -189,6 +198,33 @@ func _collect_meshes(node: Node) -> Array[MeshInstance3D]:
 
 
 # ------------------------------------------------------------- calibración
+func _setup_projection_targets() -> void:
+        # gl_compatibility no aplica fov_override/z_clip_scale del material:
+        # los brazos se proyectan con la cámara del MUNDO (fov 75). Para que la
+        # composición en pantalla sea LA MISMA en CI (compat) y en el teléfono
+        # (mobile), se calculan los targets de vista con la proyección real de
+        # cada renderer: ndc = pos / (|z| * tan(fov/2)) con z escalado por
+        # z_clip en mobile.
+        var method := str(ProjectSettings.get_setting_with_override(
+                        &"rendering/renderer/rendering_method"))
+        if method == "gl_compatibility":
+                var half_tan := tan(deg_to_rad(75.0) * 0.5)
+                _hand_target_x = HANDS_NDC_X * HANDS_DEPTH * half_tan
+                _hand_target_y = HANDS_NDC_Y * HANDS_DEPTH * half_tan
+                _hand_target_z = -HANDS_DEPTH
+        else:
+                # mobile: la geometría del viewmodel se renderiza con fov 58 y
+                # z reducido por z_clip_scale.
+                var depth := HANDS_DEPTH * VM_Z_CLIP
+                var half_tan := tan(deg_to_rad(VM_FOV) * 0.5)
+                _hand_target_x = HANDS_NDC_X * depth * half_tan
+                _hand_target_y = HANDS_NDC_Y * depth * half_tan
+                _hand_target_z = -HANDS_DEPTH
+        print("VM_PROJECTION renderer=%s hand_target=%.3f,%.3f,%.3f ndc=%.2f,%.2f" % [
+                        method, _hand_target_x, _hand_target_y, _hand_target_z,
+                        HANDS_NDC_X, HANDS_NDC_Y])
+
+
 func _calibrate_viewmodel() -> void:
         # Mide las manos del rig en espacio del viewmodel y coloca/escala el
         # nodo para que caigan en los costados inferiores (centro libre).
@@ -209,7 +245,7 @@ func _calibrate_viewmodel() -> void:
         var separation := absf(hand_l.x - hand_r.x)
         if separation < 0.02:
                 separation = 0.02
-        var target_separation := HAND_TARGET_X * 2.0
+        var target_separation := _hand_target_x * 2.0
         var scale := clampf(target_separation / separation, 0.15, 3.0)
         view_model.scale = Vector3.ONE * scale
         # Manos hacia la pantalla (-z) tras escalar; si apuntan al revés, giro.
@@ -219,15 +255,14 @@ func _calibrate_viewmodel() -> void:
         if view_model.rotation.y == PI:
                 mid.x = -mid.x
                 mid.z = -mid.z
-        var target_mid := Vector3(0.0, HAND_TARGET_Y, HAND_TARGET_Z)
+        var target_mid := Vector3(0.0, _hand_target_y, _hand_target_z)
         view_model.position = target_mid - mid
         _vm_base_position = view_model.position
         _calibrated = true
-        print("VM_CALIBRATED scale=%.3f sep=%.3f pos=%.2f,%.2f,%.2f hands_screen=%.2f,%.2f" % [
+        print("VM_CALIBRATED scale=%.3f sep=%.3f pos=%.2f,%.2f,%.2f hands_ndc=%.2f,%.2f" % [
                         scale, separation, view_model.position.x,
                         view_model.position.y, view_model.position.z,
-                        HAND_TARGET_X / (absf(HAND_TARGET_Z) * VM_Z_CLIP * tan(deg_to_rad(VM_FOV) * 0.5)),
-                        HAND_TARGET_Y / (absf(HAND_TARGET_Z) * VM_Z_CLIP * tan(deg_to_rad(VM_FOV) * 0.5))])
+                        HANDS_NDC_X, HANDS_NDC_Y])
 
 
 # ------------------------------------------------------- animación procedural

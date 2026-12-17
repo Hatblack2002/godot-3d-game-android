@@ -246,33 +246,34 @@ func _water_distance(x: float, z: float) -> float:
 
 func find_spawn() -> Vector3:
         # ORDEN 0.7 punto 7: el spawn DEJA de ser un descampado marrón. Se elige
-        # un PRADO: llano (< 2.5 grados), dentro de la banda de hierba (peso de
-        # hierba replicado del splat), cerca de agua y de la playa, y en la banda
-        # de altura donde viven los pinos (2.8+ m) para que haya árboles alrededor.
+        # un PRADO: llano (< 3 grados), con peso de hierba replicado del splat,
+        # cerca de agua y en la banda de altura donde viven los pinos para que
+        # haya árboles alrededor. Umbrales relajados tras el run 114 (el modo
+        # estricto caía siempre al fallback flat).
         var best := Vector3.ZERO
         var best_score := -INF
         var best_report := ""
-        for attempt in range(600):
+        for attempt in range(900):
                 var angle := float(attempt) * 2.39996
-                var radius := 60.0 + 300.0 * sqrt(float(attempt) / 600.0)
+                var radius := 40.0 + 380.0 * sqrt(float(attempt) / 900.0)
                 var x := cos(angle) * radius
                 var z := sin(angle) * radius
                 var h := height_at(x, z)
-                if h < 2.8 or h > 14.0:
+                if h < 2.2 or h > 16.0:
                         continue
                 var slope := slope_angle_deg(x, z)
-                if slope > 2.5:
+                if slope > 3.0:
                         continue
                 var gw := grass_weight(x, z, h, slope)
-                if gw < 0.55:
+                if gw < 0.42:
                         continue
                 var water_d := _water_distance(x, z)
-                if water_d > 190.0:
+                if water_d > 260.0:
                         continue
                 # Puntuación: más hierba, más cerca del agua (no pegado), llano.
                 var score := gw * 3.0 \
-                                + (1.0 - absf(water_d - 110.0) / 190.0) * 2.0 \
-                                + (2.5 - slope) * 0.4
+                                + (1.0 - absf(water_d - 110.0) / 260.0) * 2.0 \
+                                + (3.0 - slope) * 0.4
                 if score > best_score:
                         best_score = score
                         best = Vector3(x, h, z)

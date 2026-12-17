@@ -371,10 +371,12 @@ def main() -> None:
             failures.append(f"principal.png debe ser 1280x720, se obtuvo {image.size}")
         else:
             # ORDEN 0.7 punto 2: DOS brazos separados en los costados inferiores
-            # (clasificador generico de viewmodel) y el CENTRO libre.
-            left_arm = _viewmodel_pixels_in_region(image, (0.02, 0.50, 0.34, 1.0))
-            right_arm = _viewmodel_pixels_in_region(image, (0.66, 0.50, 0.98, 1.0))
-            center_armor = _viewmodel_pixels_in_region(image, (0.36, 0.28, 0.64, 0.72))
+            # (clasificador generico de viewmodel) y el CENTRO libre. Las
+            # regiones evitan la UI: botones USAR/CORRER/AGACHARSE/SALTAR
+            # (x > 0.76) y franja alta del joystick.
+            left_arm = _viewmodel_pixels_in_region(image, (0.02, 0.58, 0.36, 1.0))
+            right_arm = _viewmodel_pixels_in_region(image, (0.60, 0.58, 0.76, 1.0))
+            center_armor = _viewmodel_pixels_in_region(image, (0.38, 0.60, 0.62, 0.95))
             print(f"ARMS_CORNERS left={left_arm:.1f}% right={right_arm:.1f}% "
                   f"center_armor={center_armor:.1f}%")
             if left_arm < ARMS_PIXEL_MIN:
@@ -421,8 +423,8 @@ def main() -> None:
         if not path.is_file():
             failures.append(f"Falta {path} (secuencia de movimiento en primera persona)")
     if move1.is_file() and move2.is_file():
-        arms1 = _viewmodel_pixels_in_region(Image.open(move1), (0.02, 0.50, 0.98, 1.0))
-        arms2 = _viewmodel_pixels_in_region(Image.open(move2), (0.02, 0.50, 0.98, 1.0))
+        arms1 = _viewmodel_pixels_in_region(Image.open(move1), (0.02, 0.58, 0.98, 1.0))
+        arms2 = _viewmodel_pixels_in_region(Image.open(move2), (0.02, 0.58, 0.98, 1.0))
         strip_diff = _strip_mean_abs_diff(move1, move2)
         print(f"MOVE_SEQ_ARMS move1={arms1:.1f}% move2={arms2:.1f}% "
               f"strip_diff={strip_diff:.2f}")
