@@ -208,10 +208,14 @@ func _setup_projection_targets() -> void:
         # z_clip en mobile.
         var method := str(RenderingServer.get_current_rendering_method())
         if method == "gl_compatibility":
+                # EVIDENCIA run 118: en compat z_clip_scale APLICA la Z de vista
+                # por 1/0.4 (renderiza MAS LEJOS), no mas cerca. Para que la
+                # mano caiga a la profundidad deseada en pantalla, la Z de vista
+                # debe ser HANDS_DEPTH * VM_Z_CLIP.
                 var half_tan := tan(deg_to_rad(75.0) * 0.5)
                 _hand_target_x = HANDS_NDC_X * HANDS_DEPTH * half_tan
                 _hand_target_y = HANDS_NDC_Y * HANDS_DEPTH * half_tan
-                _hand_target_z = -HANDS_DEPTH
+                _hand_target_z = -HANDS_DEPTH * VM_Z_CLIP
         else:
                 # mobile: la geometría del viewmodel se renderiza con fov 58 y
                 # z reducido por z_clip_scale.
