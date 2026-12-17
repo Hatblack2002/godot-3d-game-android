@@ -42,7 +42,9 @@ BAND_ROW_STD_LIMIT = 5.1
 BAND_MIN_ROWS = 40
 
 ARMS_PIXEL_MIN = 1.5    # % de viewmodel en CADA costado inferior (dos brazos)
-CENTER_ARMOR_MAX = 6.0  # % de brazo en el centro: el centro de la pantalla LIBRE
+AIM_CENTER_MAX = 6.0    # % de brazo en el CENTRO DE PUNTERIA (0.35-0.65 x 0.25-0.62):
+                        # la cupula/torso del run 85 se manifestaba aqui
+DOME_MAX = 25.0         # % de brazo en la banda central baja: un torso domo > 25%
 MOVE_SEQ_MIN_DIST = 1.5
 WATER_PIXEL_MIN = 30.0  # % de agua/cielo azulado en ocean-swim.png
 WATER_WHITE_MAX = 5.0   # ORDEN 0.7 punto 3: < 5% de blanco PURO en zonas de agua
@@ -378,14 +380,15 @@ def main() -> None:
             failures.append(f"principal.png debe ser 1280x720, se obtuvo {image.size}")
         else:
             # ORDEN 0.7 punto 2: DOS brazos separados en los costados inferiores
-            # (clasificador generico de viewmodel) y el CENTRO libre. Las
-            # regiones evitan la UI: botones USAR/CORRER/AGACHARSE/SALTAR
-            # (x > 0.76) y franja alta del joystick.
+            # (clasificador generico de viewmodel) y el CENTRO DE PUNTERIA libre
+            # (aqui aparecia la cupula del torso rechazada en el run 85). Las
+            # regiones evitan la UI de botones (x > 0.76) y la banda de niebla.
             left_arm = _viewmodel_pixels_in_region(image, (0.02, 0.58, 0.36, 1.0))
             right_arm = _viewmodel_pixels_in_region(image, (0.60, 0.58, 0.76, 1.0))
-            center_armor = _viewmodel_pixels_in_region(image, (0.38, 0.60, 0.62, 0.95))
+            aim_center = _viewmodel_pixels_in_region(image, (0.35, 0.25, 0.65, 0.62))
+            dome_band = _viewmodel_pixels_in_region(image, (0.38, 0.68, 0.62, 0.95))
             print(f"ARMS_CORNERS left={left_arm:.1f}% right={right_arm:.1f}% "
-                  f"center_armor={center_armor:.1f}%")
+                  f"aim_center={aim_center:.1f}% dome_band={dome_band:.1f}%")
             if left_arm < ARMS_PIXEL_MIN:
                 failures.append(
                     f"principal.png sin brazo IZQUIERDO reconocible en el costado "
@@ -394,11 +397,14 @@ def main() -> None:
                 failures.append(
                     f"principal.png sin brazo DERECHO reconocible en el costado "
                     f"inferior ({right_arm:.1f}% < {ARMS_PIXEL_MIN}%)")
-            if center_armor > CENTER_ARMOR_MAX:
+            if aim_center > AIM_CENTER_MAX:
                 failures.append(
-                    f"principal.png muestra el torso/casco en el CENTRO de la "
-                    f"pantalla ({center_armor:.1f}% > {CENTER_ARMOR_MAX}%; el centro "
-                    "debe quedar libre)")
+                    f"principal.png muestra el viewmodel en el CENTRO DE PUNTERIA "
+                    f"({aim_center:.1f}% > {AIM_CENTER_MAX}%; el centro debe quedar libre)")
+            if dome_band > DOME_MAX:
+                failures.append(
+                    f"principal.png: firma de torso/cupula en la banda central baja "
+                    f"({dome_band:.1f}% > {DOME_MAX}%)")
             fp_geo = _first_person_geometry(image)
             print(f"FP_GEOMETRY sky_top={fp_geo['sky_fraction_top']:.1f}% "
                   f"horizon_row={fp_geo['horizon_row']}")
