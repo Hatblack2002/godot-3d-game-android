@@ -57,7 +57,7 @@ def download_original(tmp: Path) -> Path:
 
 
 def gltf_transform(args: list) -> None:
-    command = ["npx", "--yes", "gltf-transform@%s" % GLTF_TRANSFORM_VERSION] + args
+    command = ["npx", "--yes", "@gltf-transform/cli@%s" % GLTF_TRANSFORM_VERSION] + args
     result = subprocess.run(command, capture_output=True, text=True)
     tail = (result.stdout + result.stderr).strip().splitlines()[-3:]
     print("ARMS_STEP %s -> %s" % (args[0], " | ".join(tail)))
