@@ -205,8 +205,7 @@ func _setup_projection_targets() -> void:
         # (mobile), se calculan los targets de vista con la proyección real de
         # cada renderer: ndc = pos / (|z| * tan(fov/2)) con z escalado por
         # z_clip en mobile.
-        var method := str(ProjectSettings.get_setting_with_override(
-                        &"rendering/renderer/rendering_method"))
+        var method := str(RenderingServer.get_current_rendering_method())
         if method == "gl_compatibility":
                 var half_tan := tan(deg_to_rad(75.0) * 0.5)
                 _hand_target_x = HANDS_NDC_X * HANDS_DEPTH * half_tan

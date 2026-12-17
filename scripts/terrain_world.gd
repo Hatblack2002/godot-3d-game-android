@@ -265,14 +265,14 @@ func find_spawn() -> Vector3:
                 if slope > 3.0:
                         continue
                 var gw := grass_weight(x, z, h, slope)
-                if gw < 0.42:
+                if gw < 0.20:
                         continue
                 var water_d := _water_distance(x, z)
-                if water_d > 260.0:
+                if water_d > 300.0:
                         continue
                 # Puntuación: más hierba, más cerca del agua (no pegado), llano.
                 var score := gw * 3.0 \
-                                + (1.0 - absf(water_d - 110.0) / 260.0) * 2.0 \
+                                + (1.0 - absf(water_d - 110.0) / 300.0) * 2.0 \
                                 + (3.0 - slope) * 0.4
                 if score > best_score:
                         best_score = score

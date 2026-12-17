@@ -92,13 +92,17 @@ def _sky_like(pixel: tuple[int, int, int]) -> bool:
 
 def _viewmodel_pixels_in_region(image: Image.Image,
                 region: tuple[float, float, float, float]) -> float:
-    """% de la region OCUPADA POR EL VIEWMODEL (brazos, cualquier textura PBR).
+    """% de la region OCUPADA POR EL VIEWMODEL (brazos fp_arms, cualquier PBR).
 
-    El clasificador es GENERICO (el Knight del 107 era azul-gris; fp_arms de
-    DJMaasen trae sus texturas PBR propias): un pixel es "terreno/cielo" si es
-    verde dominante (hierba), marron calido (tierra/arena) o cielo azul; lo
-    RESTANTE en la franja inferior es viewmodel. La verificacion ESTRUCTURAL
-    vive en ARMS_FRUSTUM (huesos del esqueleto en el frustum, capture.log)."""
+    Clasificador v3 (calibrado con las capturas reales de los runs 114-116):
+    el TERRENO oscuro de este spawn es gris-verde desaturado y antes se contaba
+    como brazo (78% falso). Un pixel es TERRENO/CIELO si:
+      - verde dominante (hierba: g >= r+12 y g >= b+26), o
+      - marron calido (tierra/arena: r >= g y g >= b), o
+      - oscuro NEUTRAL (sombra del terreno: max < 95, max-min < 42 y b-r < 18),
+      - o cielo azul (b-g > 6 y b-r > 14).
+    Es VIEWMODEL lo demas: los guantes azul-marino (b-r >= 18) y las manos
+    palidas brillantes. La verificacion ESTRUCTURAL vive en ARMS_FRUSTUM."""
     rgb = image.convert("RGB")
     w, h = rgb.size
     x0, y0, x1, y1 = region
@@ -107,9 +111,12 @@ def _viewmodel_pixels_in_region(image: Image.Image,
     count = 0
     for r, g, b in pixels:
         green_dominant = g >= r + 12 and g >= b + 26
-        warm_brown = r >= g and g >= b and (r - b) >= 12
+        warm_brown = r >= g and g >= b and (r - b) >= 8
+        mx = max(r, g, b)
+        mn = min(r, g, b)
+        dark_neutral = mx < 95 and (mx - mn) < 42 and (b - r) < 18
         sky_like = (b - g) > 6 and (b - r) > 14
-        if not (green_dominant or warm_brown or sky_like):
+        if not (green_dominant or warm_brown or dark_neutral or sky_like):
             count += 1
     return 100.0 * count / max(1, len(pixels))
 
