@@ -309,9 +309,19 @@ func _capture_main_scene() -> void:
         print("DEER_CAPTURE visible_nodes=%d" % deer_seen)
         if not _save_shot(ANIMALS_PATH):
                 return
-        # Aves: el recycle del pool las re-centra sobre el jugador.
+        # Aves: el recycle del pool las re-centra sobre el jugador y al acercarse
+        # a una (< 9 m) huye con sonido (BIRDS_FLEE).
         for frame in range(60):
                 await physics_frame
+        var target_bird := world.find_child("Bird0", true, false) as Node3D
+        if target_bird != null:
+                player.velocity = Vector3.ZERO
+                player.global_position = target_bird.global_position - Vector3(0.0, 4.0, -5.0)
+                var to_bird := (target_bird.global_position - player.global_position).normalized()
+                player.set("camera_yaw", atan2(-to_bird.x, -to_bird.z))
+                player.set("camera_pitch", clampf(asin(clampf(to_bird.y, -0.8, 0.8)), -0.4, 0.8))
+                for frame in range(15):
+                        await physics_frame
         var birds_seen := _count_group_nodes(world, "Bird")
         print("BIRDS_CAPTURE visible_nodes=%d" % birds_seen)
         if not _save_shot(BIRDS_PATH):

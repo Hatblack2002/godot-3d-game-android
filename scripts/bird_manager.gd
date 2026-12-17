@@ -88,7 +88,7 @@ func _physics_process(delta: float) -> void:
                                 if world != null and world.has_method("height_at"):
                                         var ground := float(world.call("height_at", target.x, target.z))
                                         target.y = ground + float(entry["height"])
-                                bird.global_position = bird.global_position.lerp(target, delta * 1.6)
+                                bird.global_position = bird.global_position.lerp(target, clampf(delta * 1.6, 0.0, 1.0))
                                 var heading := Vector3(cos(entry["angle"] + PI * 0.5), 0,
                                                 sin(entry["angle"] + PI * 0.5))
                                 bird.rotation.y = atan2(heading.x, heading.z)
@@ -102,7 +102,7 @@ func _physics_process(delta: float) -> void:
                                 if bird.global_position.y > (float(world.call("height_at", bird.global_position.x, bird.global_position.z)) + 0.12) \
                                                 and world != null and world.has_method("height_at"):
                                         var ground := float(world.call("height_at", bird.global_position.x, bird.global_position.z))
-                                        bird.global_position.y = lerpf(bird.global_position.y, ground + 0.12, delta * 2.0)
+                                        bird.global_position.y = lerpf(bird.global_position.y, ground + 0.12, clampf(delta * 2.0, 0.0, 1.0))
                                 # Picoteo: inclinación del cuerpo hacia el suelo.
                                 bird.rotation.x = (sin(Time.get_ticks_msec() * 0.008) * 0.5 + 0.5) * 0.6
                                 entry["timer"] -= delta
@@ -117,7 +117,7 @@ func _physics_process(delta: float) -> void:
                                 var flee_target := bird.global_position + away * 18.0
                                 if world != null and world.has_method("height_at"):
                                         flee_target.y = float(world.call("height_at", flee_target.x, flee_target.z)) + 10.0
-                                bird.global_position = bird.global_position.lerp(flee_target, delta * 2.2)
+                                bird.global_position = bird.global_position.lerp(flee_target, clampf(delta * 2.2, 0.0, 1.0))
                                 bird.rotation.z = sin(Time.get_ticks_msec() * 0.03) * 0.25
                                 entry["timer"] -= delta
                                 if entry["timer"] <= 0.0:

@@ -299,6 +299,7 @@ func _calibrate_viewmodel() -> void:
         _vm_base_position = view_model.position
         _vm_base_rotation = view_model.rotation
         _calibrated = true
+        view_model.visible = get_viewport().get_camera_3d() == camera
         var wrist_l := (_arms_skeleton.global_transform
                         * _arms_skeleton.get_bone_global_pose(idx_l)).origin
         var wrist_r := (_arms_skeleton.global_transform
@@ -317,6 +318,10 @@ func _calibrate_viewmodel() -> void:
 
 
 # ------------------------------------------------------- animación procedural
+func _smooth(rate: float, delta: float) -> float:
+        return 1.0 - exp(-rate * clampf(delta, 0.0, 0.25))
+
+
 func _bone_euler(bone_name: String, rx: float, ry: float, rz: float) -> void:
         if _arms_skeleton == null or not _bone_rest.has(bone_name):
                 return
@@ -338,12 +343,12 @@ func _update_procedural_animation(delta: float) -> void:
         var is_air := _state_line == "jump" or _state_line == "fall"
         var is_fall := _state_line == "fall"
         var is_swim := _state_line == "swim"
-        _walk_blend = lerpf(_walk_blend, 1.0 if is_walk else 0.0, 10.0 * delta)
-        _run_blend = lerpf(_run_blend, 1.0 if is_run else 0.0, 10.0 * delta)
-        _air_blend = lerpf(_air_blend, 1.0 if is_air else 0.0, 12.0 * delta)
-        _fall_blend = lerpf(_fall_blend, 1.0 if is_fall else 0.0, 8.0 * delta)
-        _swim_blend = lerpf(_swim_blend, 1.0 if is_swim else 0.0, 8.0 * delta)
-        _crouch_blend = lerpf(_crouch_blend, 1.0 if crouching else 0.0, 10.0 * delta)
+        _walk_blend = lerpf(_walk_blend, 1.0 if is_walk else 0.0, _smooth(10.0, delta))
+        _run_blend = lerpf(_run_blend, 1.0 if is_run else 0.0, _smooth(10.0, delta))
+        _air_blend = lerpf(_air_blend, 1.0 if is_air else 0.0, _smooth(12.0, delta))
+        _fall_blend = lerpf(_fall_blend, 1.0 if is_fall else 0.0, _smooth(8.0, delta))
+        _swim_blend = lerpf(_swim_blend, 1.0 if is_swim else 0.0, _smooth(8.0, delta))
+        _crouch_blend = lerpf(_crouch_blend, 1.0 if crouching else 0.0, _smooth(10.0, delta))
 
         # Respiración natural base (siempre presente, suavizada al correr).
         var breath_amp := lerpf(1.0, 0.35, _run_blend)
@@ -470,8 +475,9 @@ func _process(delta: float) -> void:
         view_model.visible = get_viewport().get_camera_3d() == camera
 
         # Inercia suave al girar la cámara (look sway).
-        _look_sway_target = _look_sway_target.lerp(Vector2.ZERO, 9.0 * delta)
-        _look_sway = _look_sway.lerp(_look_sway_target, 14.0 * delta)
+        var dt := clampf(delta, 0.0, 0.25)
+        _look_sway_target = _look_sway_target.lerp(Vector2.ZERO, _smooth(9.0, dt))
+        _look_sway = _look_sway.lerp(_look_sway_target, _smooth(14.0, dt))
 
         var hspeed := Vector2(velocity.x, velocity.z).length()
         var bob_offset := Vector3.ZERO
@@ -495,15 +501,15 @@ func _process(delta: float) -> void:
 
         # Caída de agacharse + aterrizaje + impulso de salto.
         if _land_dip > 0.0:
-                _land_dip = maxf(_land_dip - delta * 2.8, 0.0)
+                _land_dip = maxf(_land_dip - dt * 2.8, 0.0)
         if _jump_kick > 0.0:
-                _jump_kick = maxf(_jump_kick - delta * 3.4, 0.0)
+                _jump_kick = maxf(_jump_kick - dt * 3.4, 0.0)
 
         var crouch_drop := _crouch_blend * -0.025
         var sway_pos := Vector3(-_look_sway.x * 0.028, _look_sway.y * 0.022, 0.0)
         var target_pos := _vm_base() + bob_offset + sway_pos + Vector3(
                         0.0, crouch_drop - _land_dip * 0.11 + _jump_kick * 0.045, 0.0)
-        view_model.position = view_model.position.lerp(target_pos, 16.0 * delta)
+        view_model.position = view_model.position.lerp(target_pos, _smooth(16.0, dt))
 
         var strafe_tilt := -input_dir.x * 0.025
         var target_rot := _vm_base_rotation + Vector3(
@@ -511,9 +517,9 @@ func _process(delta: float) -> void:
                         _look_sway.x * 0.07,
                         bob_roll + strafe_tilt - _look_sway.x * 0.05)
         view_model.rotation = Vector3(
-                        lerpf(view_model.rotation.x, target_rot.x, 14.0 * delta),
-                        lerpf(view_model.rotation.y, target_rot.y, 14.0 * delta),
-                        lerpf(view_model.rotation.z, target_rot.z, 14.0 * delta))
+                        lerpf(view_model.rotation.x, target_rot.x, _smooth(14.0, dt)),
+                        lerpf(view_model.rotation.y, target_rot.y, _smooth(14.0, dt)),
+                        lerpf(view_model.rotation.z, target_rot.z, _smooth(14.0, dt)))
 
         # Modulación sutil del audio de nado sincronizada con la brazada.
         if swim_state and swim_audio.playing:
@@ -523,7 +529,7 @@ func _process(delta: float) -> void:
                 swim_audio.volume_db = lerpf(-9.0, -3.5, swim_move * stroke_pulse)
                 swim_audio.pitch_scale = lerpf(0.95, 1.08, swim_move * stroke_pulse)
 
-        _update_procedural_animation(delta)
+        _update_procedural_animation(dt)
 
 
 func _vm_base() -> Vector3:
@@ -547,8 +553,8 @@ func _physics_process(delta: float) -> void:
                 velocity.y += (target_y - global_position.y) * 5.0 * delta
                 velocity.y -= velocity.y * 2.8 * delta
                 velocity.y = clampf(velocity.y, -2.0, 2.0)
-                velocity.x = lerpf(velocity.x, dir.x * speed, 4.0 * delta)
-                velocity.z = lerpf(velocity.z, dir.z * speed, 4.0 * delta)
+                velocity.x = lerpf(velocity.x, dir.x * speed, _smooth(4.0, delta))
+                velocity.z = lerpf(velocity.z, dir.z * speed, _smooth(4.0, delta))
         else:
                 if not is_on_floor():
                         velocity.y -= gravity * delta
@@ -575,7 +581,7 @@ func _update_crouch(delta: float) -> void:
         var shape := $CollisionShape3D as CollisionShape3D
         var capsule := shape.shape as CapsuleShape3D
         var target_visual := 1.0 if crouching else 0.0
-        _crouch_visual = lerpf(_crouch_visual, target_visual, 10.0 * delta)
+        _crouch_visual = lerpf(_crouch_visual, target_visual, _smooth(10.0, delta))
         pitch_node.position.y = lerpf(eye_height, eye_height_crouch, _crouch_visual)
         var target_height := 1.20 if crouching else 1.75
         if not is_equal_approx(capsule.height, target_height) and is_on_floor():
@@ -679,7 +685,7 @@ func _update_steps(delta: float) -> void:
         var moving := is_on_floor() and hspeed > 0.5 and input_dir.length() > 0.05
         if not moving:
                 _step_armed = false
-                _stride_phase = lerpf(_stride_phase, roundf(_stride_phase / PI) * PI, 8.0 * delta)
+                _stride_phase = lerpf(_stride_phase, roundf(_stride_phase / PI) * PI, _smooth(8.0, delta))
                 _last_step_bucket = int(floor((_stride_phase + PI * 0.5) / PI))
                 return
 

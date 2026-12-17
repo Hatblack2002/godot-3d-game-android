@@ -81,12 +81,12 @@ func _process(delta: float) -> void:
                 print("DAY_PHASE day=%s t=%.0f" % ["true" if day else "false", world_time])
         var target_birds := 0.0 if not day else -12.0
         var target_crickets := -10.0 if not day else -34.0
-        _birds.volume_db = lerpf(_birds.volume_db, target_birds, delta * 0.8)
-        _crickets.volume_db = lerpf(_crickets.volume_db, target_crickets, delta * 0.8)
+        _birds.volume_db = lerpf(_birds.volume_db, target_birds, clampf(delta * 0.8, 0.0, 1.0))
+        _crickets.volume_db = lerpf(_crickets.volume_db, target_crickets, clampf(delta * 0.8, 0.0, 1.0))
         # La emisora de orilla sigue al jugador para que se oiga cerca del agua.
         var player := get_tree().get_first_node_in_group("player") as Node3D
         if player != null and _shore != null:
                 var shore_flat := Vector2(_shore.position.x, _shore.position.z)
                 var player_flat := Vector2(player.global_position.x, player.global_position.z)
                 var distance := shore_flat.distance_to(player_flat)
-                _shore.volume_db = lerpf(_shore.volume_db, clampf(-4.0 - distance * 0.09, -34.0, -4.0), delta * 2.0)
+                _shore.volume_db = lerpf(_shore.volume_db, clampf(-4.0 - distance * 0.09, -34.0, -4.0), clampf(delta * 2.0, 0.0, 1.0))
