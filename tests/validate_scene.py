@@ -43,6 +43,9 @@ def main() -> None:
     result = subprocess.run(command, capture_output=True, text=True, timeout=300,
                             cwd=str(ROOT))
     output = (result.stdout or "") + (result.stderr or "")
+    # scene-probe.log COMPLETO: validate_scale.py necesita las líneas SCALE_AUDIT
+    # que el juego imprime al CONSTRUIR la escena (al inicio de la salida).
+    (ROOT / "scene-probe.log").write_text(output, encoding="utf-8")
     print(output[-4000:])
     match = re.search(r"SCENE_PROBE (.+)", output)
     if not match:

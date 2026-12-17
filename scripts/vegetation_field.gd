@@ -48,9 +48,9 @@ const FIELDS := [
         ["RocksA", "glb:rock_a", 150, 0.7, 40.0, 85.0, 1.28, 54321, true, 1.2, "rock", false],
         ["RocksB", "glb:rock_b", 150, 0.7, 40.0, 85.0, 1.28, 65432, true, 1.2, "rock", false],
         ["RocksC", "glb:rock_c", 150, 0.7, 40.0, 80.0, 1.28, 76543, true, 1.2, "rock", false],
-        ["FlowersWhite", "proto:FlowerWhite", 380, 1.2, 9.0, 18.0, 0.45, 87654, false, 1.0, "", false],
-        ["FlowersYellow", "proto:FlowerYellow", 300, 1.2, 9.0, 18.0, 0.45, 97654, false, 1.0, "", false],
-        ["FlowersRed", "proto:FlowerRed", 260, 1.2, 9.0, 18.0, 0.45, 98765, false, 1.0, "", false],
+        ["FlowersWhite", "proto:FlowerWhite", 380, 1.2, 9.0, 18.0, 0.40, 87654, false, 1.0, "", false],
+        ["FlowersYellow", "proto:FlowerYellow", 300, 1.2, 9.0, 18.0, 0.40, 97654, false, 1.0, "", false],
+        ["FlowersRed", "proto:FlowerRed", 260, 1.2, 9.0, 18.0, 0.40, 98765, false, 1.0, "", false],
 ]
 
 var world: Node3D
@@ -305,13 +305,15 @@ func _build_all_fields() -> void:
                         _collect_proto_shapes(field[10], spec.trim_prefix("glb:"), prototype)
                 _build_field(field, prototype)
                 # Auditoría de escala REAL por campo (orden 0.7 punto 1):
-                # rango = altura objetivo × variación por instancia [1-var/2, 1+var/2].
+                # la ALTURA del prototipo construido (aabb, ya normalizado al
+                # objetivo o multiplicador para protos) × variación por instancia.
                 var variation: float = field[6]
+                var proto_height: float = (prototype["aabb"] as AABB).size.y
                 print("SCALE_AUDIT kind=%s min=%.3f max=%.3f target=%.3f" % [
                                 field_name.to_lower(),
-                                target_height * (1.0 - variation * 0.5),
-                                target_height * (1.0 + variation * 0.5),
-                                target_height])
+                                proto_height * (1.0 - variation * 0.5),
+                                proto_height * (1.0 + variation * 0.5),
+                                proto_height])
 
 
 func _load_rock_hulls() -> Dictionary:
