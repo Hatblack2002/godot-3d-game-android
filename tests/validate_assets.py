@@ -251,9 +251,11 @@ def main() -> None:
     for token in (
         "grass_color",
         "soil_color",
+        "sand_color",
         "rock_color",
         "grass_orm",
         "soil_orm",
+        "sand_orm",
         "rock_orm",
         "detail_tex",
         "macro_noise",
@@ -315,7 +317,7 @@ def main() -> None:
 
     # ------------------------------------------- texturas de terreno (integridad)
     texture_count = 0
-    for asset_id in ("Grass001", "Ground048", "Rock063", "Ground037", "Ground014"):
+    for asset_id in ("Grass001", "Ground048", "Ground080", "Rock063", "Ground037", "Ground014"):
         for map_name in ("Color", "ORM"):
             if asset_id in ("Ground037", "Ground014") and map_name == "ORM":
                 continue

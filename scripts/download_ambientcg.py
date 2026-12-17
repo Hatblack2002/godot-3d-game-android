@@ -38,6 +38,7 @@ LICENSE = "CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1
 SETS = {
     "Grass001": "https://ambientcg.com/view?id=Grass001",
     "Ground048": "https://ambientcg.com/view?id=Ground048",
+    "Ground080": "https://ambientcg.com/view?id=Ground080",
     "Rock063": "https://ambientcg.com/view?id=Rock063",
 }
 # Ruido real CC0 para el shader de terreno (orden tecnica, punto 5): NO se
@@ -225,7 +226,7 @@ def main() -> None:
         return
     entries = build_and_check()
     verify_integrity(entries)
-    print("PASS: eight 1K Color/ORM/noise maps downloaded fresh, integrity verified.",
+    print("PASS: ten 1K Color/ORM/noise maps downloaded fresh, integrity verified.",
           flush=True)
 
 

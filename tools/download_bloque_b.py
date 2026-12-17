@@ -283,8 +283,8 @@ def _needs_download(path: Path, expected_sha: str) -> bool:
 # para las piezas con textura el SHA depende del empaquetado determinista.
 KNOWN_SHAS = {
     "assets/animals/deer.glb": "f6c45b83eac8065d1bf16920848d8845ff7f6fbe2a99ec7abaea4819f104b56b",
-    "assets/birds/bluebird.glb": "c389c85b37f06a26431f665e9b382b0ad9585f68d5304f805e78c96014f1807e",
-    "assets/birds/cardinal_bird.glb": "c288875b0e9a683f3f2113ad4a0ea58989a6027fdbf6661a0a43bc4006ec3188",
+    "assets/birds/bluebird.glb": "0695a654d4e770f8bc294961e43c9bd974c6de5332694aa7f7a6573fdf1a9d8e",
+    "assets/birds/cardinal_bird.glb": "9b094ba91ad144a8d349d084b7566a29e772c10007f583cd4264de39588a304f",
     "assets/building/floor_wood_large.glb": "1e6fc7f102a7b881c49ad54c9d8332b5e30b74425098ddcd3526d40700181ea5",
     "assets/building/wall.glb": "c4e949cffd3d20e44aff9aab89d24fc666f03c938caa4bb0c893b4377e781ecf",
     "assets/building/wall_doorway.glb": "202e373d2db2a5dd9c47245f9901cb70b21bf91f10c26bd02c4a6f3ca10087d8",
@@ -345,8 +345,17 @@ def main() -> None:
         DEER["out"], info["tris"], info["anims"], info["bones"],
         sha256_of(REPO_ROOT / DEER["out"])), flush=True)
 
-    # ---- aves (GLB directos codepawl CC0) ----------------------------------
-    _download_if_needed(BIRDS)
+    # ---- aves (GLB codepawl CC0 -> dequantize para Godot 4.8) ----------------
+    for out_rel, mirror_path in BIRDS.items():
+        if not _needs_download_any(out_rel, mirror_path):
+            continue
+        raw_bird = tmp / ("raw_" + Path(out_rel).name)
+        raw_bird.write_bytes(fetch(mirror_path))
+        out_path = REPO_ROOT / out_rel
+        gltf_transform(["dequantize", str(raw_bird), str(out_path)])
+        info = inspect_glb(out_path)
+        print("BLOQUE_B_ASSET %s tris=%d images=%d sha256=%s" % (
+            out_rel, info["tris"], info["images"], sha256_of(out_path)), flush=True)
 
     # ---- cabaña y muebles (gltf + bin + png externos -> GLB, tex 512) ------
     for out_rel, mirror_path in list(BUILDING_PIECES.items()) + list(FURNITURE_PIECES.items()):

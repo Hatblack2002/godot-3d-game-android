@@ -65,8 +65,8 @@ Cabaña (paredes/piso/puerta/techo/props) — KayKit "Dungeon"
 Mobiliario — KayKit "Furniture"
   Licencia: CC0 1.0 Universal — https://kaylousberg.com
 
-Texturas de terreno — ambientCG (Grass001, Ground048, Ground037,
-  Ground014, Rock063) — Licencia: CC0 1.0 Universal
+Texturas de terreno — ambientCG (Grass001, Ground048, Ground080,
+  Ground037, Ground014, Rock063) — Licencia: CC0 1.0 Universal
   https://ambientcg.com
 
 Audio ambiental (CC0 1.0, OpenGameArt):

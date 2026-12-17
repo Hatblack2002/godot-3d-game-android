@@ -13,15 +13,15 @@ render_mode blend_mix, depth_draw_always, cull_back, diffuse_burley, specular_sc
 // orillas; fresnel moderado (35%) hacia un gris azul más OSCURO; normales
 // animadas (oleaje sin cambios); specular bajo para no quemar el brillo.
 
-uniform vec3 deep_color : source_color = vec3(0.006, 0.055, 0.095);
-uniform vec3 shallow_color : source_color = vec3(0.07, 0.29, 0.33);
-uniform vec3 foam_color : source_color = vec3(0.90, 0.95, 0.97);
+uniform vec3 deep_color : source_color = vec3(0.008, 0.062, 0.112);
+uniform vec3 shallow_color : source_color = vec3(0.08, 0.34, 0.38);
+uniform vec3 foam_color : source_color = vec3(0.92, 0.96, 0.98);
 uniform vec3 sky_reflect : source_color = vec3(0.28, 0.42, 0.55);
 uniform sampler2D foam_noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform float wave_height = 0.16;
 uniform float wave_speed = 1.15;
-uniform float foam_depth = 0.9;
+uniform float foam_depth = 1.05;
 uniform float uv_foam_scale = 0.11;
 
 void vertex() {
@@ -49,26 +49,24 @@ void fragment() {
     float water_column = max(view_scene.z * -1.0 - surface_depth, 0.0);
     float column = min(water_column, 30.0);
 
-    // ORDEN 0.7 punto 3: azul-verdoso que OSCURECE con la profundidad.
-    vec3 water = mix(shallow_color, deep_color, smoothstep(0.5, 9.0, column));
+    // Azul-verdoso que oscurece suavemente con la profundidad.
+    vec3 water = mix(shallow_color, deep_color, smoothstep(0.4, 8.5, column));
 
-    // Fresnel MODERADO (35% máximo) hacia un gris azul oscuro: el reflejo del
-    // cielo ya no lava el color del agua.
+    // Fresnel moderado hacia el cielo sin lavar el agua.
     float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 5.0);
     water = mix(water, sky_reflect, fresnel * 0.35);
 
-    // Espuma FINA SOLO EN LA ORILLA: banda < foam_depth (0.9 m) SIN sesgo:
-    // el ruido real CC0 rompe el borde; una cresta animada fina la acompaña.
+    // Espuma fina de orilla sobre la arena costera.
     float shore_band = 1.0 - smoothstep(0.0, foam_depth, column);
     float grain = texture(foam_noise, UV * uv_foam_scale + vec2(TIME * 0.02, TIME * 0.013)).r;
-    float crest = smoothstep(0.80, 0.95, sin(column * 3.4 - TIME * 1.9) * 0.5 + 0.5)
-            * smoothstep(0.3, 0.75, column) * 0.6;
-    float foam = clamp(shore_band * smoothstep(0.45, 0.85, grain) + crest * shore_band, 0.0, 0.85);
+    float crest = smoothstep(0.78, 0.94, sin(column * 3.4 - TIME * 1.9) * 0.5 + 0.5)
+            * smoothstep(0.25, 0.80, column) * 0.65;
+    float foam = clamp(shore_band * smoothstep(0.42, 0.84, grain) + crest * shore_band, 0.0, 0.88);
 
     ALBEDO = mix(water, foam_color, foam);
     ROUGHNESS = mix(0.10, 0.55, foam);
     SPECULAR = 0.25;
-    // Semitransparente en las orillas (0.55), opaco en profundidad (0.94).
-    ALPHA = mix(0.55, 0.94, smoothstep(0.3, 4.0, column));
+    // Semitransparente sobre arena poco profunda (0.48), opaco en mar abierto (1.0).
+    ALPHA = mix(0.48, 1.0, smoothstep(0.25, 4.5, column));
     ALPHA = max(ALPHA, foam);
 }

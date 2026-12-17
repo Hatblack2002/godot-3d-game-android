@@ -35,6 +35,10 @@ AUDIO = [
      "https://opengameart.org/sites/default/files/wave_01_cc0-18363__jasinski__alkaibeach.flac",
      "fcfca178eca2eac536e8c2a4ed5cf8096e44c921acd587047b3d9f1d7845435c"),  # flac->ogg
     ("assets/audio_ambient/steps_grass.ogg",
+     "b373ff981e44d6f7ba2291225a4803078771029615ed81606136fdb9599906d5",
+     "https://opengameart.org/sites/default/files/04-footstep.ogg",
+     "b373ff981e44d6f7ba2291225a4803078771029615ed81606136fdb9599906d5"),  # verbatim
+    ("assets/audio_ambient/steps_sand.ogg",
      "68ba66063efa32b3a83979194582b1420f808cd217ccb5839c382d0e08522e18",
      "https://opengameart.org/sites/default/files/Fantozzi-footsteps.7z",
      "415d360e0911c1c1c5355ee94023b772e6f4044f59b9b580610e7dbffd1840fd"),  # 7z->ogg

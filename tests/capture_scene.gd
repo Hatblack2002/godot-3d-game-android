@@ -191,13 +191,19 @@ func _capture_main_scene() -> void:
                 return
         player.set("input_dir", Vector2.ZERO)
         # ------------------------------------------------------------------
-        # 4b) ORDEN 0.7 punto 3: primer plano de la ORILLA desde tierra: la
-        # espuma fina solo en la línea de la playa y el agua azul-verdosa.
+        # 4b) ORDEN 0.7 punto 3: primer plano de la ORILLA desde tierra sobre arena
+        # real (Ground080), caminando unos pasos sobre arena para probar audio=sand
+        # y mirando diagonalmente a la playa, la espuma fina y el mar.
         var shore_look: Vector3 = shore["water"]
-        player.global_position = Vector3(shore_pos.x, maxf(shore_pos.y, 1.4), shore_pos.z)
+        player.velocity = Vector3.ZERO
+        player.global_position = Vector3(shore_pos.x - 4.0, shore_pos.y + 0.05, shore_pos.z)
         player.set("camera_yaw", atan2(-(shore_look.x - shore_pos.x), -(shore_look.z - shore_pos.z)))
-        player.set("camera_pitch", -0.12)
-        for frame in range(30):
+        player.set("camera_pitch", -0.22)
+        player.set("input_dir", Vector2(0.0, 0.6))
+        for frame in range(42):
+                await physics_frame
+        player.set("input_dir", Vector2.ZERO)
+        for frame in range(25):
                 await physics_frame
         if not _save_shot(WATER_SHORE_PATH):
                 return

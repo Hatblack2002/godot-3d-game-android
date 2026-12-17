@@ -43,6 +43,20 @@ manifiesto aplica a los activos versionados mas abajo.
 - License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
 - Note: ORM empaquetado en CI con Pillow fijado (sin SHA de repo)
 
+- File: assets/ambientcg/Ground080/Ground080_Color.jpg
+- ID: Ground080 Color
+- URL: https://ambientcg.com/get?file=Ground080_1K-JPG.zip
+- Page: https://ambientcg.com/view?id=Ground080
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+- Note: mapa _Color.jpg 1K extraido verbatim del ZIP oficial (sin SHA de repo)
+
+- File: assets/ambientcg/Ground080/Ground080_ORM.jpg
+- ID: Ground080 ORM
+- URL: https://ambientcg.com/get?file=Ground080_1K-JPG.zip
+- Page: https://ambientcg.com/view?id=Ground080
+- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+- Note: ORM empaquetado en CI con Pillow fijado (sin SHA de repo)
+
 - File: assets/ambientcg/Rock063/Rock063_Color.jpg
 - ID: Rock063 Color
 - URL: https://ambientcg.com/get?file=Rock063_1K-JPG.zip
@@ -267,14 +281,16 @@ falla si el SHA256 no coincide. Todos CC0.
 - URL: https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/codepawl-pixel-art-atlas-models/3D/misc/models/bluebird.glb
 - License: CC0 1.0 Universal (License.txt del pack en el espejo)
 - Triangles: 664 | Animations: 0 (vuelo/picoteo procedurales por codigo)
-- SHA256: c389c85b37f06a26431f665e9b382b0ad9585f68d5304f805e78c96014f1807e
+- Procesado: gltf-transform dequantize 4.5.1 (sin EXT_meshopt_compression/KHR_mesh_quantization para Godot 4.8)
+- SHA256: 0695a654d4e770f8bc294961e43c9bd974c6de5332694aa7f7a6573fdf1a9d8e
 
 - File: assets/birds/cardinal_bird.glb
 - ID: Cardinal bird (CodePawl Pixel Atlas)
 - URL: https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/codepawl-pixel-art-atlas-models/3D/misc/models/cardinal_bird.glb
 - License: CC0 1.0 Universal
-- Triangles: 592 | Animations: 0
-- SHA256: c288875b0e9a683f3f2113ad4a0ea58989a6027fdbf6661a0a43bc4006ec3188
+- Triangles: 616 | Animations: 0
+- Procesado: gltf-transform dequantize 4.5.1 (sin EXT_meshopt_compression/KHR_mesh_quantization para Godot 4.8)
+- SHA256: 9b094ba91ad144a8d349d084b7566a29e772c10007f583cd4264de39588a304f
 
 ## Cabaña (KayKit Dungeon, CC0 1.0 — License.txt con SPDX en el pack del espejo)
 URL base del pack: https://media.githubusercontent.com/media/series-ai/jam-ready-assets/main/kaykit-dungeon/3D/dungeon/Assets/gltf/
@@ -322,6 +338,10 @@ dura) Y el SHA256 del ORIGINAL oficial en su URL de origen (puerta dura).
 - Derivacion: FLAC -> OGG (ffmpeg) | SHA256: 8c640bd7dcb5b18ae3cb890a830c3ae30752bde11d04e2f0db3a9570b9772cb9
 
 - File: assets/audio_ambient/steps_grass.ogg
+- ID: 04-footstep (GboxMikeFozzy) | Source: https://opengameart.org/content/footsteps-0 | License: CC0 1.0 Universal
+- Derivacion: verbatim | SHA256: b373ff981e44d6f7ba2291225a4803078771029615ed81606136fdb9599906d5
+
+- File: assets/audio_ambient/steps_sand.ogg
 - ID: Fantozzi SandL2 | Source: https://opengameart.org/content/fantozzis-footsteps-grasssand-stone | License: CC0
 - Derivacion: OGG del 7z oficial, verbatim | SHA256: 68ba66063efa32b3a83979194582b1420f808cd217ccb5839c382d0e08522e18
 

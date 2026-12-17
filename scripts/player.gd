@@ -1,23 +1,11 @@
 # ORDEN 0.7 — primera persona con brazos REALES (fp_arms.glb), control completo
 # y escalas verificadas.
 #
-# Punto 2 (brazos): se usa assets/arms/fp_arms.glb (Sketchfab "FP arms" de
-# DJMaasen, CC-BY 4.0; 9860 tris, 60 huesos, 3 texturas PBR, SIN animaciones).
-# El caballero y sus esferas quedan FUERA de primera persona. Las animaciones
-# (idle con respiración, caminar, correr, salto, caída, nado, agachado) se
-# generan POR CODIGO sobre el esqueleto (Skeleton3D + set_bone_pose_rotation)
-# mas el balanceo del viewmodel. Los materiales usan fov_override (FOV de
-# viewmodel propio, 58°) y z_clip_scale (0.40) — NUNCA no_depth_test.
-# La pose se AUTOCALIBRA: se miden los huesos de las manos y se coloca/escala
-# el viewmodel para que las manos caigan en los costados inferiores con el
-# centro de la pantalla libre.
-#
-# Punto 6 (velocidades): caminar 3.0 m/s, correr 6.5 m/s, nadar 2.2 m/s,
-# agacharse 1.6 m/s — cadencias de pasos DISTINTAS.
-#
-# Punto 1 (escala): ojo a 1.65 m, cápsula 1.75 m;SURFACE_TYPE expone el
-# material bajo el jugador (pasto/tierra/roca/arena/agua) para los pasos
-# por superficie de la orden B-8.
+# Brazos: assets/arms/fp_arms.glb (DJMaasen, CC-BY 4.0; 9860 tris, 60 huesos,
+# 3 texturas PBR, sin animaciones). Se reutiliza la instancia existente en
+# Player.tscn (sin duplicar), autocalibrando perspectiva por aspecto real del
+# viewport, postura base atlética de FPS y animaciones procedurales mezcladas
+# suavemente con look-sway y fase de zancada sincronizada con los pasos.
 extends CharacterBody3D
 
 @export var walk_speed := 3.0
@@ -36,7 +24,7 @@ var camera_pitch := 0.0
 var swim_state := false
 var water_depth := 0.0
 var crouching := false
-var force_run := false   # botón CORRER (orden 0.7 punto 6)
+var force_run := false
 var surface_type := "grass"   # grass | soil | rock | sand | water
 var interact_target: Node = null
 
@@ -44,6 +32,7 @@ const PITCH_MIN := -0.436
 const PITCH_MAX := 0.959
 const WALK_STEP_INTERVAL := 0.52
 const RUN_STEP_INTERVAL := 0.30
+const CROUCH_STEP_INTERVAL := 0.68
 const SEA_LEVEL := 0.0
 const SWIM_THRESHOLD := 1.1
 const BUOYANCY_TARGET_DEPTH := 1.15
@@ -52,16 +41,11 @@ const BUOYANCY_TARGET_DEPTH := 1.15
 const ARMS_SCENE := "res://assets/arms/fp_arms.glb"
 const VM_FOV := 58.0
 const VM_Z_CLIP := 0.40
-# Objetivo de las MANOS en espacio de vista. La composición en pantalla se
-# define por NDC (fracciones del semiancho/semialto): manos a ±48% del
-# semiancho y 61% bajo el centro -> costados inferiores con el centro libre.
-# gl_compatibility NO aplica fov_override ni z_clip_scale (solo Forward+/
-# Mobile), así que los targets se calculan POR RENDERER con la proyección que
-# de verdad se usará: los capturas de CI (compat) y el teléfono (mobile)
-# muestran LA MISMA composición.
-const HANDS_NDC_X := 0.62
-const HANDS_NDC_Y := -0.88
-const HANDS_DEPTH := 0.62      # profundidad de vista de las manos
+# Composición profesional FPS: manos relajadas en los costados inferiores
+# (sin obstruir el centro de puntería ni taparse con los botones táctiles).
+const HANDS_NDC_X := 0.42
+const HANDS_NDC_Y := -0.64
+const HANDS_DEPTH := 0.56
 const BONE_ARM_L := "arm.L_01"
 const BONE_ARM_R := "arm.R_021"
 const BONE_ELBOW_L := "elbow.L_02"
@@ -72,10 +56,9 @@ const BONE_HAND_L := "hand.L_04"
 const BONE_HAND_R := "hand.R_024"
 const BONE_CHEST := "chest_00"
 
-# Targets de vista por renderer (se fijan en _setup_projection_targets).
-var _hand_target_x := 0.202
-var _hand_target_y := -0.257
-var _hand_target_z := -0.55
+var _hand_target_x := 0.32
+var _hand_target_y := -0.27
+var _hand_target_z := -0.56
 
 @onready var camera: Camera3D = $CameraRig/Pitch/Camera3D
 @onready var pitch_node: Node3D = $CameraRig/Pitch
@@ -85,24 +68,36 @@ var _hand_target_z := -0.55
 @onready var run_steps: AudioStreamPlayer = $RunStepPlayer
 @onready var swim_audio: AudioStreamPlayer = $SwimPlayer
 
-# ORDEN 0.7 punto 8: pasos por superficie (pasto/tierra/roca/agua).
 var _surface_streams: Dictionary = {}
 var _jump_stream: AudioStream
 var _land_stream: AudioStream
 
 var _arms_skeleton: Skeleton3D
-var _bone_rest: Dictionary = {}      # bone_idx -> Quaternion reposo
+var _bone_rest: Dictionary = {}
 var _calibrated := false
 var _anim_time := 0.0
+var _stride_phase := 0.0
+var _last_step_bucket := -1
+var _step_armed := false
+var _swim_phase := 0.0
 var _state_line := "idle"
 var _was_on_floor := true
 var _land_dip := 0.0
-var _bob_time := 0.0
+var _jump_kick := 0.0
 var _vm_base_position := Vector3.ZERO
+var _vm_base_rotation := Vector3.ZERO
 var _pos_log_timer := 0.0
-var _last_anim := ""
-var _step_timer := 0.0
 var _crouch_visual := 0.0
+
+# Pesos suaves de mezcla entre estados y balanceo por rotación de cámara.
+var _walk_blend := 0.0
+var _run_blend := 0.0
+var _air_blend := 0.0
+var _fall_blend := 0.0
+var _swim_blend := 0.0
+var _crouch_blend := 0.0
+var _look_sway := Vector2.ZERO
+var _look_sway_target := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -113,6 +108,7 @@ func _ready() -> void:
         add_child(touch_controls)
         _setup_projection_targets()
         _setup_visual()
+        _ensure_audio_buses()
         pitch_node.rotation.x = camera_pitch
         rotation.y = camera_yaw
         camera.current = true
@@ -123,6 +119,8 @@ func _ready() -> void:
         print("SPEEDS walk=%.1f run=%.1f swim=%.1f crouch=%.1f step_interval=%.2f/%.2f" % [
                         walk_speed, run_speed, swim_speed, crouch_speed,
                         WALK_STEP_INTERVAL, RUN_STEP_INTERVAL])
+        if swim_audio.stream is AudioStreamOggVorbis:
+                (swim_audio.stream as AudioStreamOggVorbis).loop = true
         print("AUDIO_SETUP walk_stream=%s run_stream=%s swim_stream=%s" % [
                         "ok" if walk_steps.stream != null else "missing",
                         "ok" if run_steps.stream != null else "missing",
@@ -131,30 +129,40 @@ func _ready() -> void:
                 "grass": load("res://assets/audio_ambient/steps_grass.ogg"),
                 "soil": load("res://assets/audio/walk_step.ogg"),
                 "rock": load("res://assets/audio_ambient/steps_rock.ogg"),
-                "sand": load("res://assets/audio_ambient/steps_grass.ogg"),
+                "sand": load("res://assets/audio_ambient/steps_sand.ogg"),
                 "water": load("res://assets/audio_ambient/steps_water.ogg"),
         }
         _jump_stream = load("res://assets/audio_ambient/jump.ogg")
         _land_stream = load("res://assets/audio_ambient/land.ogg")
-        print("STEPS_SURFACES grass=%s soil=%s rock=%s water=%s jump=%s land=%s" % [
+        print("STEPS_SURFACES grass=%s soil=%s rock=%s water=%s jump=%s land=%s sand=%s" % [
                         "ok" if _surface_streams["grass"] != null else "missing",
                         "ok" if _surface_streams["soil"] != null else "missing",
                         "ok" if _surface_streams["rock"] != null else "missing",
                         "ok" if _surface_streams["water"] != null else "missing",
                         "ok" if _jump_stream != null else "missing",
-                        "ok" if _land_stream != null else "missing"])
+                        "ok" if _land_stream != null else "missing",
+                        "ok" if _surface_streams["sand"] != null else "missing"])
+
+
+func _ensure_audio_buses() -> void:
+        if AudioServer.get_bus_index("SFX") != -1:
+                walk_steps.bus = "SFX"
+                run_steps.bus = "SFX"
+                swim_audio.bus = "SFX"
 
 
 func _setup_visual() -> void:
-        # Instancia el GLB de brazos (solo brazos y manos, sin cuerpo) bajo la
-        # cámara y configura fov_override + z_clip_scale en sus materiales.
-        var packed := load(ARMS_SCENE) as PackedScene
-        if packed == null:
-                push_error("No se pudo cargar " + ARMS_SCENE)
-                return
-        var arms := packed.instantiate() as Node3D
-        arms.name = "FPArms"
-        view_model.add_child(arms)
+        # Reutiliza el FPArms instanciado en Player.tscn (evita brazos duplicados)
+        # y solo lo instancia si faltara en escena.
+        var arms := view_model.get_node_or_null("FPArms") as Node3D
+        if arms == null:
+                var packed := load(ARMS_SCENE) as PackedScene
+                if packed == null:
+                        push_error("No se pudo cargar " + ARMS_SCENE)
+                        return
+                arms = packed.instantiate() as Node3D
+                arms.name = "FPArms"
+                view_model.add_child(arms)
         var hidden_count := 0
         var visible_count := 0
         for mesh in _collect_meshes(arms):
@@ -184,7 +192,6 @@ func _setup_visual() -> void:
         if _arms_skeleton == null:
                 push_error("fp_arms.glb sin Skeleton3D")
                 return
-        # Poses de reposo por hueso: base para toda la animación procedural.
         for bone_name in [BONE_ARM_L, BONE_ARM_R, BONE_ELBOW_L, BONE_ELBOW_R,
                         BONE_FOREARM_L, BONE_FOREARM_R, BONE_HAND_L, BONE_HAND_R,
                         BONE_CHEST]:
@@ -221,38 +228,25 @@ func _collect_meshes(node: Node) -> Array[MeshInstance3D]:
 
 # ------------------------------------------------------------- calibración
 func _setup_projection_targets() -> void:
-        # gl_compatibility no aplica fov_override/z_clip_scale del material:
-        # los brazos se proyectan con la cámara del MUNDO (fov 75). Para que la
-        # composición en pantalla sea LA MISMA en CI (compat) y en el teléfono
-        # (mobile), se calculan los targets de vista con la proyección real de
-        # cada renderer: ndc = pos / (|z| * tan(fov/2)) con z escalado por
-        # z_clip en mobile.
+        # Calcula el ancho/alto en vista considerando la relación de aspecto real
+        # (X escala con half_tan_y * aspect; Y con half_tan_y).
         var method := str(RenderingServer.get_current_rendering_method())
-        if method == "gl_compatibility":
-                # EVIDENCIA run 118: en compat z_clip_scale APLICA la Z de vista
-                # por 1/0.4 (renderiza MAS LEJOS), no mas cerca. Para que la
-                # mano caiga a la profundidad deseada en pantalla, la Z de vista
-                # debe ser HANDS_DEPTH * VM_Z_CLIP.
-                var half_tan := tan(deg_to_rad(75.0) * 0.5)
-                _hand_target_x = HANDS_NDC_X * HANDS_DEPTH * half_tan
-                _hand_target_y = HANDS_NDC_Y * HANDS_DEPTH * half_tan
-                _hand_target_z = -HANDS_DEPTH * VM_Z_CLIP
-        else:
-                # mobile: la geometría del viewmodel se renderiza con fov 58 y
-                # z reducido por z_clip_scale.
-                var depth := HANDS_DEPTH * VM_Z_CLIP
-                var half_tan := tan(deg_to_rad(VM_FOV) * 0.5)
-                _hand_target_x = HANDS_NDC_X * depth * half_tan
-                _hand_target_y = HANDS_NDC_Y * depth * half_tan
-                _hand_target_z = -HANDS_DEPTH
-        print("VM_PROJECTION renderer=%s hand_target=%.3f,%.3f,%.3f ndc=%.2f,%.2f" % [
+        var vp_size := get_viewport().get_visible_rect().size if get_viewport() != null else Vector2(1280, 720)
+        var aspect := vp_size.x / maxf(vp_size.y, 1.0)
+        if aspect < 0.5:
+                aspect = 16.0 / 9.0
+        var active_fov := camera.fov if method == "gl_compatibility" else VM_FOV
+        var half_tan_y := tan(deg_to_rad(active_fov) * 0.5)
+        var half_tan_x := half_tan_y * aspect
+        _hand_target_x = HANDS_NDC_X * HANDS_DEPTH * half_tan_x
+        _hand_target_y = HANDS_NDC_Y * HANDS_DEPTH * half_tan_y
+        _hand_target_z = -HANDS_DEPTH
+        print("VM_PROJECTION renderer=%s hand_target=%.3f,%.3f,%.3f ndc=%.2f,%.2f aspect=%.2f" % [
                         method, _hand_target_x, _hand_target_y, _hand_target_z,
-                        HANDS_NDC_X, HANDS_NDC_Y])
+                        HANDS_NDC_X, HANDS_NDC_Y, aspect])
 
 
 func _calibrate_viewmodel() -> void:
-        # Mide las manos del rig en espacio del viewmodel y coloca/escala el
-        # nodo para que caigan en los costados inferiores (centro libre).
         if _arms_skeleton == null:
                 return
         var idx_l := _arms_skeleton.find_bone(BONE_HAND_L)
@@ -261,8 +255,6 @@ func _calibrate_viewmodel() -> void:
                 push_error("Calibración sin huesos de mano")
                 return
         var inv := view_model.global_transform.affine_inverse()
-        # get_bone_global_pose devuelve Transform3D: el ORIGEN es la posición del
-        # hueso en espacio del viewmodel (calibración de manos).
         var hand_l := (inv * (_arms_skeleton.global_transform
                         * _arms_skeleton.get_bone_global_pose(idx_l))).origin
         var hand_r := (inv * (_arms_skeleton.global_transform
@@ -271,33 +263,31 @@ func _calibrate_viewmodel() -> void:
         if separation < 0.02:
                 separation = 0.02
         var target_separation := _hand_target_x * 2.0
-        var scale := clampf(target_separation / separation, 0.15, 3.0)
+        var scale := clampf(target_separation / separation, 0.25, 2.5)
         view_model.scale = Vector3.ONE * scale
-        # Manos hacia la pantalla (-z) tras escalar; si apuntan al revés, giro.
-        if (hand_l.z + hand_r.z) * 0.5 > 0.0:
+        var needs_flip := (hand_l.z + hand_r.z) * 0.5 > 0.0
+        if needs_flip:
                 view_model.rotation.y = PI
         var mid := (hand_l + hand_r) * 0.5 * scale
-        if view_model.rotation.y == PI:
+        if needs_flip:
                 mid.x = -mid.x
                 mid.z = -mid.z
         var target_mid := Vector3(0.0, _hand_target_y, _hand_target_z)
         view_model.position = target_mid - mid
         _vm_base_position = view_model.position
+        _vm_base_rotation = view_model.rotation
         _calibrated = true
-        # Proyeccion REAL de las munecas con la camara activa (pixeles y
-        # fracciones de pantalla): evidencia directa de la composicion.
-        var idx_l2 := _arms_skeleton.find_bone(BONE_HAND_L)
-        var idx_r2 := _arms_skeleton.find_bone(BONE_HAND_R)
         var wrist_l := (_arms_skeleton.global_transform
-                        * _arms_skeleton.get_bone_global_pose(idx_l2)).origin
+                        * _arms_skeleton.get_bone_global_pose(idx_l)).origin
         var wrist_r := (_arms_skeleton.global_transform
-                        * _arms_skeleton.get_bone_global_pose(idx_r2)).origin
+                        * _arms_skeleton.get_bone_global_pose(idx_r)).origin
         var vp_size := view_model.get_viewport().get_visible_rect().size
         var px_l := camera.unproject_position(wrist_l)
         var px_r := camera.unproject_position(wrist_r)
-        print("VM_CALIBRATED scale=%.3f sep=%.3f pos=%.2f,%.2f,%.2f hands_ndc=%.2f,%.2f wrists_px=%.2f,%.2f|%.2f,%.2f (%.2f,%.2f|%.2f,%.2f frac)" % [
+        print("VM_CALIBRATED scale=%.3f sep=%.3f pos=%.2f,%.2f,%.2f flip=%s hands_ndc=%.2f,%.2f wrists_px=%.2f,%.2f|%.2f,%.2f (%.2f,%.2f|%.2f,%.2f frac)" % [
                         scale, separation, view_model.position.x,
                         view_model.position.y, view_model.position.z,
+                        "true" if needs_flip else "false",
                         HANDS_NDC_X, HANDS_NDC_Y,
                         px_l.x, px_l.y, px_r.x, px_r.y,
                         px_l.x / maxf(vp_size.x, 1.0), px_l.y / maxf(vp_size.y, 1.0),
@@ -305,66 +295,145 @@ func _calibrate_viewmodel() -> void:
 
 
 # ------------------------------------------------------- animación procedural
-func _bone_delta(bone_name: String, axis: Vector3, angle: float) -> void:
+func _bone_euler(bone_name: String, rx: float, ry: float, rz: float) -> void:
         if _arms_skeleton == null or not _bone_rest.has(bone_name):
                 return
         var entry: Dictionary = _bone_rest[bone_name]
-        var idx: int = entry["idx"]
+        var idx: int = int(entry["idx"])
         var rest: Quaternion = entry["rot"]
-        var delta := Quaternion(axis.normalized(), angle)
-        _arms_skeleton.set_bone_pose_rotation(idx, rest * delta)
+        var q := Quaternion.from_euler(Vector3(rx, ry, rz))
+        _arms_skeleton.set_bone_pose_rotation(idx, rest * q)
 
 
 func _update_procedural_animation(delta: float) -> void:
-        # Estados: idle (respiración), walk, run, jump, fall, swim, crouch.
         if _arms_skeleton == null or not _calibrated:
                 return
-        var hspeed := Vector2(velocity.x, velocity.z).length()
-        var state := _state_line
         _anim_time += delta
-        # Resetea a reposo antes de cada estado (deltas absolutos desde reposo).
-        for bone_name in _bone_rest.keys():
-                var entry: Dictionary = _bone_rest[bone_name]
-                _arms_skeleton.set_bone_pose_rotation(int(entry["idx"]), entry["rot"])
-        var breathing := sin(_anim_time * 2.6) * 0.022
-        if state == "idle":
-                # Respiración: el pecho sube/baja y los brazos acompañan.
-                _bone_delta(BONE_CHEST, Vector3.RIGHT, breathing)
-                _bone_delta(BONE_ARM_L, Vector3.RIGHT, breathing * 0.5)
-                _bone_delta(BONE_ARM_R, Vector3.RIGHT, breathing * 0.5)
-        elif state == "walk":
-                var phase := _anim_time * TAU / (WALK_STEP_INTERVAL * 2.0)
-                _bone_delta(BONE_ARM_L, Vector3.RIGHT, sin(phase) * 0.12)
-                _bone_delta(BONE_ARM_R, Vector3.RIGHT, -sin(phase) * 0.12)
-                _bone_delta(BONE_ELBOW_L, Vector3.RIGHT, maxf(sin(phase) * 0.08, 0.0) + 0.05)
-                _bone_delta(BONE_ELBOW_R, Vector3.RIGHT, maxf(-sin(phase) * 0.08, 0.0) + 0.05)
-        elif state == "run":
-                var phase := _anim_time * TAU / (RUN_STEP_INTERVAL * 2.0)
-                _bone_delta(BONE_ARM_L, Vector3.RIGHT, sin(phase) * 0.22)
-                _bone_delta(BONE_ARM_R, Vector3.RIGHT, -sin(phase) * 0.22)
-                _bone_delta(BONE_ELBOW_L, Vector3.RIGHT, maxf(sin(phase) * 0.14, 0.0) + 0.12)
-                _bone_delta(BONE_ELBOW_R, Vector3.RIGHT, maxf(-sin(phase) * 0.14, 0.0) + 0.12)
-                _bone_delta(BONE_CHEST, Vector3.RIGHT, -0.04)
-        elif state == "jump":
-                # Brazos arriba y abiertos al despegar.
-                _bone_delta(BONE_ARM_L, Vector3.RIGHT, -0.55)
-                _bone_delta(BONE_ARM_R, Vector3.RIGHT, -0.55)
-                _bone_delta(BONE_ARM_L, Vector3.FORWARD, 0.30)
-                _bone_delta(BONE_ARM_R, Vector3.FORWARD, -0.30)
-        elif state == "fall":
-                # Caída: brazos abiertos y manos adelantadas.
-                _bone_delta(BONE_ARM_L, Vector3.RIGHT, -0.30)
-                _bone_delta(BONE_ARM_R, Vector3.RIGHT, -0.30)
-                _bone_delta(BONE_ELBOW_L, Vector3.FORWARD, -0.35)
-                _bone_delta(BONE_ELBOW_R, Vector3.FORWARD, 0.35)
-        elif state == "swim":
-                var phase := _anim_time * TAU / 1.4
-                _bone_delta(BONE_ARM_L, Vector3.RIGHT, sin(phase) * 0.30)
-                _bone_delta(BONE_ARM_R, Vector3.RIGHT, sin(phase + PI) * 0.30)
-        elif state == "crouch":
-                _bone_delta(BONE_ARM_L, Vector3.FORWARD, 0.22)
-                _bone_delta(BONE_ARM_R, Vector3.FORWARD, -0.22)
-                _bone_delta(BONE_CHEST, Vector3.RIGHT, breathing * 0.4)
+
+        # Transiciones suaves entre estados (sin saltos bruscos).
+        var is_walk := _state_line == "walk"
+        var is_run := _state_line == "run"
+        var is_air := _state_line == "jump" or _state_line == "fall"
+        var is_fall := _state_line == "fall"
+        var is_swim := _state_line == "swim"
+        _walk_blend = lerpf(_walk_blend, 1.0 if is_walk else 0.0, 10.0 * delta)
+        _run_blend = lerpf(_run_blend, 1.0 if is_run else 0.0, 10.0 * delta)
+        _air_blend = lerpf(_air_blend, 1.0 if is_air else 0.0, 12.0 * delta)
+        _fall_blend = lerpf(_fall_blend, 1.0 if is_fall else 0.0, 8.0 * delta)
+        _swim_blend = lerpf(_swim_blend, 1.0 if is_swim else 0.0, 8.0 * delta)
+        _crouch_blend = lerpf(_crouch_blend, 1.0 if crouching else 0.0, 10.0 * delta)
+
+        # Respiración natural base (siempre presente, suavizada al correr).
+        var breath_amp := lerpf(1.0, 0.35, _run_blend)
+        var breath := sin(_anim_time * 2.2) * 0.025 * breath_amp
+        var idle_drift := sin(_anim_time * 1.1) * 0.015
+
+        # Postura base atlética FPS: hombros ligeramente relajados abajo y abiertos,
+        # codos flexionados hacia arriba, antebrazos pronados hacia adentro para
+        # que las palmas no queden planas ni los brazos rígidos hacia el centro.
+        var arm_lx := 0.22 + breath * 0.45
+        var arm_rx := 0.22 + breath * 0.45
+        var arm_ly := idle_drift
+        var arm_ry := -idle_drift
+        var arm_lz := -0.10
+        var arm_rz := 0.10
+
+        var elbow_lx := -0.26 - breath * 0.35
+        var elbow_rx := -0.26 - breath * 0.35
+        var forearm_lx := 0.0
+        var forearm_rx := 0.0
+        var forearm_ly := 0.32
+        var forearm_ry := -0.32
+        var hand_lx := 0.12 + breath * 0.3
+        var hand_rx := 0.12 + breath * 0.3
+        var chest_x := breath
+
+        # Caminar: balanceo cruzado ligado EXACTAMENTE a _stride_phase.
+        if _walk_blend > 0.005:
+                var sw := sin(_stride_phase)
+                var cw := cos(_stride_phase)
+                arm_lx += sw * 0.18 * _walk_blend
+                arm_rx -= sw * 0.18 * _walk_blend
+                elbow_lx += (-maxf(sw, 0.0) * 0.14 + 0.04 * cw) * _walk_blend
+                elbow_rx += (-maxf(-sw, 0.0) * 0.14 - 0.04 * cw) * _walk_blend
+                forearm_ly += cw * 0.06 * _walk_blend
+                forearm_ry += cw * 0.06 * _walk_blend
+                hand_lx += sw * 0.08 * _walk_blend
+                hand_rx -= sw * 0.08 * _walk_blend
+
+        # Correr: braceo atlético más cerrado y enérgico (sin invadir el centro).
+        if _run_blend > 0.005:
+                var sr := sin(_stride_phase)
+                var cr := cos(_stride_phase)
+                # Sube ligeramente los antebrazos flexionados para correr.
+                arm_lx += (-0.08 + sr * 0.32) * _run_blend
+                arm_rx += (-0.08 - sr * 0.32) * _run_blend
+                arm_lz -= 0.04 * _run_blend
+                arm_rz += 0.04 * _run_blend
+                elbow_lx += (-0.28 - maxf(sr, 0.0) * 0.22 + cr * 0.06) * _run_blend
+                elbow_rx += (-0.28 - maxf(-sr, 0.0) * 0.22 - cr * 0.06) * _run_blend
+                forearm_lx -= 0.08 * _run_blend
+                forearm_rx -= 0.08 * _run_blend
+                forearm_ly += (0.14 + cr * 0.08) * _run_blend
+                forearm_ry += (-0.14 + cr * 0.08) * _run_blend
+                hand_lx += sr * 0.12 * _run_blend
+                hand_rx -= sr * 0.12 * _run_blend
+                chest_x -= 0.05 * _run_blend
+
+        # Salto y caída: brazos se elevan y abren por equilibrio.
+        if _air_blend > 0.005:
+                var jump_part := _air_blend * (1.0 - _fall_blend)
+                var fall_part := _air_blend * _fall_blend
+                arm_lx += (-0.34 * jump_part - 0.18 * fall_part)
+                arm_rx += (-0.34 * jump_part - 0.18 * fall_part)
+                arm_lz -= (0.20 * jump_part + 0.26 * fall_part)
+                arm_rz += (0.20 * jump_part + 0.26 * fall_part)
+                elbow_lx += (-0.22 * jump_part - 0.12 * fall_part)
+                elbow_rx += (-0.22 * jump_part - 0.12 * fall_part)
+
+        # Nado: brazada rítmica alternada con giro de antebrazo en agua.
+        if _swim_blend > 0.005:
+                var hspeed := Vector2(velocity.x, velocity.z).length()
+                var swim_rate := 1.0 + clampf(hspeed / swim_speed, 0.0, 1.0) * 1.4
+                _swim_phase += delta * TAU * 0.55 * swim_rate
+                var sl := sin(_swim_phase)
+                var sr_w := sin(_swim_phase + PI)
+                var cl := cos(_swim_phase)
+                var cr_w := cos(_swim_phase + PI)
+                arm_lx += (-0.16 + sl * 0.34) * _swim_blend
+                arm_rx += (-0.16 + sr_w * 0.34) * _swim_blend
+                arm_lz -= (0.14 + maxf(cl, 0.0) * 0.22) * _swim_blend
+                arm_rz += (0.14 + maxf(cr_w, 0.0) * 0.22) * _swim_blend
+                elbow_lx += (-0.18 - maxf(-sl, 0.0) * 0.24) * _swim_blend
+                elbow_rx += (-0.18 - maxf(-sr_w, 0.0) * 0.24) * _swim_blend
+                hand_lx += cl * 0.18 * _swim_blend
+                hand_rx += cr_w * 0.18 * _swim_blend
+
+        # Agacharse: postura recogida y estable.
+        if _crouch_blend > 0.005:
+                arm_lx += 0.10 * _crouch_blend
+                arm_rx += 0.10 * _crouch_blend
+                elbow_lx -= 0.16 * _crouch_blend
+                elbow_rx -= 0.16 * _crouch_blend
+                arm_lz += 0.05 * _crouch_blend
+                arm_rz -= 0.05 * _crouch_blend
+
+        # Absorción de impacto al aterrizar (sincronizada con _land_dip y sonido).
+        if _land_dip > 0.001:
+                arm_lx += _land_dip * 0.32
+                arm_rx += _land_dip * 0.32
+                elbow_lx -= _land_dip * 0.45
+                elbow_rx -= _land_dip * 0.45
+
+        _bone_euler(BONE_CHEST, chest_x, 0.0, 0.0)
+        _bone_euler(BONE_ARM_L, arm_lx, arm_ly, arm_lz)
+        _bone_euler(BONE_ARM_R, arm_rx, arm_ry, arm_rz)
+        _bone_euler(BONE_ELBOW_L, elbow_lx, 0.0, 0.0)
+        _bone_euler(BONE_ELBOW_R, elbow_rx, 0.0, 0.0)
+        _bone_euler(BONE_FOREARM_L, forearm_lx, forearm_ly, 0.0)
+        _bone_euler(BONE_FOREARM_R, forearm_rx, forearm_ry, 0.0)
+        _bone_euler(BONE_HAND_L, hand_lx, 0.0, 0.0)
+        _bone_euler(BONE_HAND_R, hand_rx, 0.0, 0.0)
 
 
 # ---------------------------------------------------------------- bucles
@@ -372,29 +441,65 @@ func _process(delta: float) -> void:
         if not _calibrated:
                 _calibrate_viewmodel()
         view_model.visible = get_viewport().get_camera_3d() == camera
+
+        # Inercia suave al girar la cámara (look sway).
+        _look_sway_target = _look_sway_target.lerp(Vector2.ZERO, 9.0 * delta)
+        _look_sway = _look_sway.lerp(_look_sway_target, 14.0 * delta)
+
         var hspeed := Vector2(velocity.x, velocity.z).length()
-        if swim_state:
-                hspeed *= 0.6
-        if hspeed > 0.2:
-                _bob_time += delta * (2.6 if hspeed < 4.0 else 3.4)
-                var amplitude := 0.018 if hspeed < 4.0 else 0.03
-                view_model.position = _vm_base() + Vector3(
-                                cos(_bob_time) * amplitude * 0.6,
-                                absf(sin(_bob_time)) * -amplitude,
-                                0.0)
+        var bob_offset := Vector3.ZERO
+        var bob_roll := 0.0
+
+        if not swim_state and is_on_floor() and hspeed > 0.35:
+                var move_factor := clampf(hspeed / run_speed, 0.25, 1.0)
+                var amp_x := lerpf(0.011, 0.022, _run_blend) * move_factor
+                var amp_y := lerpf(0.013, 0.026, _run_blend) * move_factor
+                # Misma fase _stride_phase que dispara los pasos:
+                # en PI/2, 3*PI/2 el bob toca su punto más bajo junto con el audio.
+                bob_offset.x = cos(_stride_phase) * amp_x
+                bob_offset.y = -absf(sin(_stride_phase)) * amp_y
+                bob_offset.z = -absf(cos(_stride_phase)) * amp_y * 0.4
+                bob_roll = cos(_stride_phase) * lerpf(0.012, 0.024, _run_blend)
+        elif swim_state:
+                bob_offset.y = sin(_swim_phase * 2.0) * 0.014
+                bob_offset.x = cos(_swim_phase) * 0.014
         else:
-                _bob_time = 0.0
-                view_model.position = view_model.position.lerp(_vm_base(), 6.0 * delta)
-        # Aterrizaje: caída rápida del viewmodel con recuperación.
+                bob_offset.y = sin(_anim_time * 2.2) * 0.004
+
+        # Caída de agacharse + aterrizaje + impulso de salto.
         if _land_dip > 0.0:
-                _land_dip = maxf(_land_dip - delta * 2.6, 0.0)
-                view_model.position.y -= _land_dip * 0.12
+                _land_dip = maxf(_land_dip - delta * 2.8, 0.0)
+        if _jump_kick > 0.0:
+                _jump_kick = maxf(_jump_kick - delta * 3.4, 0.0)
+
+        var crouch_drop := _crouch_blend * -0.025
+        var sway_pos := Vector3(-_look_sway.x * 0.028, _look_sway.y * 0.022, 0.0)
+        var target_pos := _vm_base() + bob_offset + sway_pos + Vector3(
+                        0.0, crouch_drop - _land_dip * 0.11 + _jump_kick * 0.045, 0.0)
+        view_model.position = view_model.position.lerp(target_pos, 16.0 * delta)
+
+        var strafe_tilt := -input_dir.x * 0.025
+        var target_rot := _vm_base_rotation + Vector3(
+                        -_look_sway.y * 0.06 - _land_dip * 0.12 + _jump_kick * 0.08,
+                        _look_sway.x * 0.07,
+                        bob_roll + strafe_tilt - _look_sway.x * 0.05)
+        view_model.rotation = Vector3(
+                        lerpf(view_model.rotation.x, target_rot.x, 14.0 * delta),
+                        lerpf(view_model.rotation.y, target_rot.y, 14.0 * delta),
+                        lerpf(view_model.rotation.z, target_rot.z, 14.0 * delta))
+
+        # Modulación sutil del audio de nado sincronizada con la brazada.
+        if swim_state and swim_audio.playing:
+                var hspeed_swim := Vector2(velocity.x, velocity.z).length()
+                var stroke_pulse := 0.5 + 0.5 * absf(sin(_swim_phase))
+                var swim_move := clampf(hspeed_swim / swim_speed, 0.0, 1.0)
+                swim_audio.volume_db = lerpf(-9.0, -3.5, swim_move * stroke_pulse)
+                swim_audio.pitch_scale = lerpf(0.95, 1.08, swim_move * stroke_pulse)
+
         _update_procedural_animation(delta)
 
 
 func _vm_base() -> Vector3:
-        # Base CALIBRADA (posición que deja las manos en los costados); el bob
-        # y el aterrizaje orbitan alrededor de ella sin sobreescribirla.
         return _vm_base_position
 
 
@@ -452,15 +557,14 @@ func _update_crouch(delta: float) -> void:
 
 
 func _is_running() -> bool:
-        # Correr: joystick a fondo O botón CORRER pulsado (orden 0.7 punto 6).
         return input_dir.length() >= 0.8 or (force_run and input_dir.length() > 0.1)
 
 
 func _update_animation() -> void:
-        if not is_on_floor():
-                _state_line = "fall" if velocity.y < -0.5 else "jump"
-        elif swim_state:
+        if swim_state:
                 _state_line = "swim"
+        elif not is_on_floor():
+                _state_line = "fall" if velocity.y < -0.5 else "jump"
         elif crouching:
                 _state_line = "crouch"
         elif _is_running():
@@ -503,8 +607,7 @@ func _update_water_state() -> void:
 
 
 func _update_surface_type() -> void:
-        # Superficie para pasos por material (B-8): replica los núcleos
-        # deterministas del splat (sin lecturas de textura).
+        # Superficie para pasos por material (sincronizada con terrain_splat.gdshader).
         var world := get_tree().get_first_node_in_group("world")
         if swim_state or water_depth > 0.18:
                 surface_type = "water"
@@ -515,7 +618,7 @@ func _update_surface_type() -> void:
                 ground = world.call("height_at", global_position.x, global_position.z)
                 slope = float(world.call("slope_angle_deg",
                                 global_position.x, global_position.z))
-        if ground < 2.6 and ground > SEA_LEVEL - 0.4:
+        if ground < 2.35 and ground > SEA_LEVEL - 0.35 and slope < 26.0:
                 surface_type = "sand"
                 return
         if slope > 28.0:
@@ -523,9 +626,9 @@ func _update_surface_type() -> void:
                 return
         var x := global_position.x
         var z := global_position.z
-        var patch := 0.5 + 0.5 * sin(x * 0.62 + sin(z * 0.85) * 1.9) \
-                        * sin(z * 0.53 + sin(x * 0.71) * 1.6)
-        if patch > 0.45:
+        var patch := 0.5 + 0.5 * sin(x * 0.55 + sin(z * 0.78) * 1.8) \
+                        * sin(z * 0.49 + sin(x * 0.67) * 1.5)
+        if patch > 0.52:
                 surface_type = "soil"
         else:
                 surface_type = "grass"
@@ -543,35 +646,49 @@ func _update_interact_target() -> void:
 
 func _update_steps(delta: float) -> void:
         if swim_state:
-                _step_timer = 0.0
+                _step_armed = false
                 return
         var hspeed := Vector2(velocity.x, velocity.z).length()
         var moving := is_on_floor() and hspeed > 0.5 and input_dir.length() > 0.05
         if not moving:
-                _step_timer = 0.0
+                _step_armed = false
+                _stride_phase = lerpf(_stride_phase, roundf(_stride_phase / PI) * PI, 8.0 * delta)
+                _last_step_bucket = int(floor((_stride_phase + PI * 0.5) / PI))
                 return
-        var running := _is_running()
-        _step_timer += delta
-        var interval := RUN_STEP_INTERVAL if running else WALK_STEP_INTERVAL
-        if _step_timer < interval:
+
+        var running := _is_running() and not crouching
+        var interval := CROUCH_STEP_INTERVAL if crouching else (RUN_STEP_INTERVAL if running else WALK_STEP_INTERVAL)
+        if not _step_armed:
+                # Arranca cerca del apoyo del primer paso para que se sincronice de inmediato.
+                _step_armed = true
+                _stride_phase = PI * 0.42
+                _last_step_bucket = int(floor((_stride_phase + PI * 0.5) / PI))
+
+        _stride_phase += delta * (PI / interval)
+        var bucket := int(floor((_stride_phase + PI * 0.5) / PI))
+        if bucket == _last_step_bucket:
                 return
-        _step_timer = 0.0
+        _last_step_bucket = bucket
+
         var surface_stream: AudioStream = _surface_streams.get(surface_type,
                         _surface_streams["grass"])
-        var pitch := 1.0
+        var foot_alt := 1.0 if (bucket % 2 == 0) else 0.96
         if running:
+                var pitch := 1.22 * foot_alt
                 run_steps.stream = surface_stream
-                run_steps.pitch_scale = 1.22   # correr: mismo golpe, timbre mas alto
+                run_steps.pitch_scale = pitch
+                run_steps.volume_db = -3.0
                 run_steps.play()
-                pitch = 1.22
                 print("AUDIO_STEP=run speed=%.2f cadence=%.2f surface=%s pitch=%.2f" % [
                                 hspeed, RUN_STEP_INTERVAL, surface_type, pitch])
         else:
+                var pitch := 1.0 * foot_alt
                 walk_steps.stream = surface_stream
-                walk_steps.pitch_scale = 1.0
+                walk_steps.pitch_scale = pitch
+                walk_steps.volume_db = -8.0 if crouching else -4.0
                 walk_steps.play()
                 print("AUDIO_STEP=walk speed=%.2f cadence=%.2f surface=%s pitch=%.2f" % [
-                                hspeed, WALK_STEP_INTERVAL, surface_type, pitch])
+                                hspeed, interval, surface_type, pitch])
 
 
 func jump() -> void:
@@ -579,9 +696,11 @@ func jump() -> void:
                 return
         if is_on_floor():
                 velocity.y = jump_velocity
+                _jump_kick = 0.65
                 if _jump_stream != null:
                         walk_steps.stream = _jump_stream
                         walk_steps.pitch_scale = 1.0
+                        walk_steps.volume_db = -4.0
                         walk_steps.play()
                 print("JUMP_START from_y=%.2f" % global_position.y)
 
@@ -607,3 +726,5 @@ func add_camera_rotation(yaw_delta: float, pitch_delta: float) -> void:
         camera_pitch = clampf(camera_pitch - pitch_delta, PITCH_MIN, PITCH_MAX)
         rotation.y = camera_yaw
         pitch_node.rotation.x = camera_pitch
+        _look_sway_target.x = clampf(_look_sway_target.x + yaw_delta * 8.0, -1.0, 1.0)
+        _look_sway_target.y = clampf(_look_sway_target.y + pitch_delta * 8.0, -1.0, 1.0)

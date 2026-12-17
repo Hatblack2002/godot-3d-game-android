@@ -41,11 +41,14 @@ collision_mask = 1
 [node name="WalkStepPlayer" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("3")
 volume_db = -4.0
+bus = &"SFX"
 
 [node name="RunStepPlayer" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("4")
 volume_db = -4.0
+bus = &"SFX"
 
 [node name="SwimPlayer" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("5")
 volume_db = -6.0
+bus = &"SFX"

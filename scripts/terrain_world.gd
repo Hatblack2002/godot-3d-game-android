@@ -219,19 +219,18 @@ func grass_weight(x: float, z: float, h: float, slope: float) -> float:
         # punto 7). macro_noise se aproxima a 0.5 (neutro).
         var alt := clampf((h - _min_height) / maxf(_max_height - _min_height, 0.001), 0.0, 1.0)
         var sl := clampf(1.0 - cos(deg_to_rad(slope)), 0.0, 1.0)
-        var meadow := smoothstep(0.30, 0.45, alt) * (1.0 - smoothstep(0.55, 0.75, alt)) \
+        var sand_w := (1.0 - smoothstep(SEA_LEVEL + 0.85, SEA_LEVEL + 2.35, h)) * (1.0 - smoothstep(0.26, 0.46, sl))
+        var meadow := smoothstep(0.30, 0.46, alt) * (1.0 - smoothstep(0.58, 0.78, alt)) \
                         * (1.0 - smoothstep(0.10, 0.18, sl))
-        var patch := 0.5 + 0.5 * sin(x * 0.62 + sin(z * 0.85) * 1.9) \
-                        * sin(z * 0.53 + sin(x * 0.71) * 1.6)
-        var soil_core := smoothstep(0.45, 0.68, patch)
-        var rock_w := smoothstep(0.30, 0.58, sl + (alt - 0.55) * 0.55)
-        var soil_w := smoothstep(0.42, 0.72, 0.40 + (1.0 - alt) * 0.45 - sl * 0.8)
-        soil_w *= (1.0 - meadow * 0.9)
-        soil_w = maxf(soil_w, soil_core * (1.0 - smoothstep(0.20, 0.32, sl)) * 0.94)
-        soil_w *= (1.0 - rock_w)
-        var beach := (1.0 - smoothstep(1.0, 2.6, h)) * 0.92
-        soil_w = maxf(soil_w, beach)
-        return clampf(1.0 - rock_w - soil_w, 0.0, 1.0)
+        var patch := 0.5 + 0.5 * sin(x * 0.55 + sin(z * 0.78) * 1.8) \
+                        * sin(z * 0.49 + sin(x * 0.67) * 1.5)
+        var soil_core := smoothstep(0.52, 0.74, patch)
+        var rock_w := smoothstep(0.28, 0.54, sl + (alt - 0.56) * 0.50) * (1.0 - sand_w * 0.85)
+        var soil_w := soil_core * (1.0 - smoothstep(0.20, 0.32, sl)) * 0.88
+        soil_w *= (1.0 - rock_w) * (1.0 - sand_w)
+        var grass_w := maxf(1.0 - sand_w - soil_w - rock_w, 0.0)
+        grass_w = maxf(grass_w, meadow * (1.0 - soil_core) * (1.0 - sand_w) * (1.0 - rock_w) * 0.94)
+        return clampf(grass_w, 0.0, 1.0)
 
 
 func _water_distance(x: float, z: float) -> float:
@@ -294,17 +293,18 @@ func find_spawn() -> Vector3:
 
 
 func shore_point() -> Dictionary:
-        # Punto de playa en +X: donde el terreno cruza el nivel del mar.
+        # Punto de playa en +X: sobre arena seca mirando diagonalmente hacia el mar.
         for i in range(460):
                 var x := 200.0 + float(i) * 1.0
                 var z := 40.0
                 var h := height_at(x, z)
                 if h < -0.5:
+                        var sx := x - 8.0
                         return {
-                                "position": Vector3(x - 6.0, maxf(height_at(x - 6.0, z), 0.6) + 0.5, z),
-                                "water": Vector3(x + 30.0, 0.0, z),
+                                "position": Vector3(sx, maxf(height_at(sx, z), 0.35), z),
+                                "water": Vector3(x + 26.0, 0.0, z + 26.0),
                         }
-        return {"position": Vector3(430.0, 1.5, 0.0), "water": Vector3(470.0, 0.0, 0.0)}
+        return {"position": Vector3(430.0, 1.2, 0.0), "water": Vector3(465.0, 0.0, 25.0)}
 
 
 func deep_water_point() -> Vector3:
@@ -451,13 +451,15 @@ func _create_far_mesh(material: ShaderMaterial) -> void:
 func _create_splat_material() -> ShaderMaterial:
         var material := ShaderMaterial.new()
         material.shader = MATERIAL_SHADER
-        for asset_id in ["Grass001", "Ground048", "Rock063"]:
+        for asset_id in ["Grass001", "Ground048", "Ground080", "Rock063"]:
                 var prefix: String
                 match asset_id:
                         "Grass001":
                                 prefix = "grass"
                         "Ground048":
                                 prefix = "soil"
+                        "Ground080":
+                                prefix = "sand"
                         "Rock063":
                                 prefix = "rock"
                         _:
