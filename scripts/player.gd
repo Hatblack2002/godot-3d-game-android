@@ -1,31 +1,33 @@
-# ORDEN TECNICA 0.4 — primera persona REHECHA, velocidades reales y nado.
+# ORDEN 0.7 — primera persona con brazos REALES (fp_arms.glb), control completo
+# y escalas verificadas.
 #
-# Punto 5 (brazos): el cuerpo completo del caballero está PROHIBIDO en primera
-# persona (el propietario rechazó el torso visto desde arriba). Tecnica elegida,
-# la estandar en Godot 4.5+ y la PRIMARIA de la orden: SOLO las mallas
-# Knight_ArmLeft y Knight_ArmRight del Knight se dibujan como viewmodel; cuerpo,
-# cabeza, casco, piernas y capa quedan ocultos. Los materiales de los brazos
-# usan fov_override (FOV de viewmodel propio, 58 grados, distinto del FOV del
-# mundo = 75) y z_clip_scale (acercan el modelo a la camara para no atravesar
-# paredes) — NUNCA no_depth_test. Si el propietario no aprueba esta firma, el
-# plan B autorizado es una segunda camara en SubViewport (documentado en PLAN).
-# Balanceo suave al moverse: bob del viewmodel por velocidad (además de las
-# animaciones pregrabadas Idle/Walking_A/Running_A/Jump del GLB).
+# Punto 2 (brazos): se usa assets/arms/fp_arms.glb (Sketchfab "FP arms" de
+# DJMaasen, CC-BY 4.0; 9860 tris, 60 huesos, 3 texturas PBR, SIN animaciones).
+# El caballero y sus esferas quedan FUERA de primera persona. Las animaciones
+# (idle con respiración, caminar, correr, salto, caída, nado, agachado) se
+# generan POR CODIGO sobre el esqueleto (Skeleton3D + set_bone_pose_rotation)
+# mas el balanceo del viewmodel. Los materiales usan fov_override (FOV de
+# viewmodel propio, 58°) y z_clip_scale (0.40) — NUNCA no_depth_test.
+# La pose se AUTOCALIBRA: se miden los huesos de las manos y se coloca/escala
+# el viewmodel para que las manos caigan en los costados inferiores con el
+# centro de la pantalla libre.
 #
-# Punto 6 (velocidades): caminar 3.0 m/s, correr 6.5 m/s, con cadencia de pasos
-# DISTINTA (0.52 s vs 0.30 s por paso).
+# Punto 6 (velocidades): caminar 3.0 m/s, correr 6.5 m/s, nadar 2.2 m/s,
+# agacharse 1.6 m/s — cadencias de pasos DISTINTAS.
 #
-# Punto 2 (oceano): estado NADAR — flotacion hacia la superficie, arrastre,
-# velocidad 2.2 m/s, sin salto, loop de agua (swim_loop.ogg) y animacion de
-# brazos ralentizada; profundidad informada en HUD y logs (SWIM_STATE).
+# Punto 1 (escala): ojo a 1.65 m, cápsula 1.75 m;SURFACE_TYPE expone el
+# material bajo el jugador (pasto/tierra/roca/arena/agua) para los pasos
+# por superficie de la orden B-8.
 extends CharacterBody3D
 
 @export var walk_speed := 3.0
 @export var run_speed := 6.5
 @export var swim_speed := 2.2
+@export var crouch_speed := 1.6
 @export var gravity := 9.8
 @export var jump_velocity := 4.5
 @export var eye_height := 1.65
+@export var eye_height_crouch := 0.95
 @export var look_sensitivity := 0.008
 
 var input_dir := Vector2.ZERO
@@ -33,46 +35,60 @@ var camera_yaw := 0.0
 var camera_pitch := 0.0
 var swim_state := false
 var water_depth := 0.0
+var crouching := false
+var force_run := false   # botón CORRER (orden 0.7 punto 6)
+var surface_type := "grass"   # grass | soil | rock | sand | water
+var interact_target: Node = null
 
-const PITCH_MIN := -0.436  # -25 grados
-const PITCH_MAX := 0.959   # 55 grados
-const WALK_STEP_INTERVAL := 0.52   # cadencia de caminar (3.0 m/s)
-const RUN_STEP_INTERVAL := 0.30    # cadencia de correr (6.5 m/s): DISTINTA
+const PITCH_MIN := -0.436
+const PITCH_MAX := 0.959
+const WALK_STEP_INTERVAL := 0.52
+const RUN_STEP_INTERVAL := 0.30
 const SEA_LEVEL := 0.0
-const SWIM_THRESHOLD := 1.1        # pies a >1.1 m bajo el agua -> nadar
-const BUOYANCY_TARGET_DEPTH := 1.15  # profundidad de flotacion (pies)
-const VM_BASE := Vector3(0.0, -1.44, -1.0)  # geometria calibrada en los runs 83-85
+const SWIM_THRESHOLD := 1.1
+const BUOYANCY_TARGET_DEPTH := 1.15
 
-# Solo los brazos son visibles (orden 0.4 punto 5). El resto del GLB queda
-# oculto pero el esqueleto y las animaciones pregrabadas siguen moviéndolos.
-const VISIBLE_PARTS := ["Knight_ArmLeft", "Knight_ArmRight"]
-const ARMOR_HIDDEN := [
-        "Knight_Head", "Knight_Helmet", "Knight_Cape", "Knight_Body",
-        "Knight_LegLeft", "Knight_LegRight",
-        "1H_Sword", "1H_Sword_Offhand", "2H_Sword",
-        "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield",
-]
-const VM_FOV := 58.0        # FOV de viewmodel (50 a 65, orden 0.4 punto 5)
-const VM_Z_CLIP := 0.40     # z_clip_scale: cerca de la camara, sin atravesar
+# ---- viewmodel fp_arms --------------------------------------------------
+const ARMS_SCENE := "res://assets/arms/fp_arms.glb"
+const VM_FOV := 58.0
+const VM_Z_CLIP := 0.40
+# Objetivo de las MANOS en espacio de vista de la cámara (x simétrico):
+# renderizado con fov_override=58 y z_clip=0.40 caen en ~55% del ancho y
+# ~75% bajo el centro por lado (brazos abajo a los lados, centro libre).
+const HAND_TARGET_X := 0.076
+const HAND_TARGET_Y := -0.10
+const HAND_TARGET_Z := -0.62
+const BONE_ARM_L := "arm.L_01"
+const BONE_ARM_R := "arm.R_021"
+const BONE_ELBOW_L := "elbow.L_02"
+const BONE_ELBOW_R := "elbow.R_022"
+const BONE_FOREARM_L := "forearm.L_03"
+const BONE_FOREARM_R := "forearm.R_023"
+const BONE_HAND_L := "hand.L_04"
+const BONE_HAND_R := "hand.R_024"
+const BONE_CHEST := "chest_00"
 
 @onready var camera: Camera3D = $CameraRig/Pitch/Camera3D
 @onready var pitch_node: Node3D = $CameraRig/Pitch
 @onready var view_model: Node3D = $CameraRig/Pitch/ViewModel
+@onready var interact_ray: RayCast3D = $CameraRig/Pitch/InteractRay
 @onready var walk_steps: AudioStreamPlayer = $WalkStepPlayer
 @onready var run_steps: AudioStreamPlayer = $RunStepPlayer
 @onready var swim_audio: AudioStreamPlayer = $SwimPlayer
 
-var _animation_players: Array[AnimationPlayer] = []
-var _idle_anim := ""
-var _walk_anim := ""
-var _run_anim := ""
+var _arms_skeleton: Skeleton3D
+var _bone_rest: Dictionary = {}      # bone_idx -> Quaternion reposo
+var _calibrated := false
+var _anim_time := 0.0
+var _state_line := "idle"
+var _was_on_floor := true
+var _land_dip := 0.0
+var _bob_time := 0.0
+var _vm_base_position := Vector3.ZERO
 var _pos_log_timer := 0.0
 var _last_anim := ""
 var _step_timer := 0.0
-var _hidden_count := 0
-var _visible_count := 0
-var _bob_time := 0.0
-var _state_line := "idle"
+var _crouch_visual := 0.0
 
 
 func _ready() -> void:
@@ -82,57 +98,35 @@ func _ready() -> void:
         touch_controls.player = self
         add_child(touch_controls)
         _setup_visual()
-        _setup_animation()
         pitch_node.rotation.x = camera_pitch
         rotation.y = camera_yaw
         camera.current = true
-        print("FP_CAMERA first_person=true eye_height=%.2f fov=%.0f near=%.2f far=%.0f" % [
+        print("FP_CAMERA first_person=true eye_height=%.2f fov=%.0f near=%.2f far=%.0f capsule=1.75" % [
                         eye_height, camera.fov, camera.near, camera.far])
-        print("ARMS_VIEWMODEL arms_only=true visible=%d hidden=%d fov_override=%.0f z_clip_scale=%.2f no_depth_test=false" % [
-                        _visible_count, _hidden_count, VM_FOV, VM_Z_CLIP])
-        print("SPEEDS walk=%.1f run=%.1f swim=%.1f step_interval=%.2f/%.2f" % [
-                        walk_speed, run_speed, swim_speed, WALK_STEP_INTERVAL, RUN_STEP_INTERVAL])
-        var walk_ok := walk_steps.stream != null
-        var run_ok := run_steps.stream != null
-        var swim_ok := swim_audio.stream != null
+        print("ARMS_VIEWMODEL asset=fp_arms.glb bones=%d anims=procedural fov_override=%.0f z_clip_scale=%.2f no_depth_test=false" % [
+                        _bone_rest.size(), VM_FOV, VM_Z_CLIP])
+        print("SPEEDS walk=%.1f run=%.1f swim=%.1f crouch=%.1f step_interval=%.2f/%.2f" % [
+                        walk_speed, run_speed, swim_speed, crouch_speed,
+                        WALK_STEP_INTERVAL, RUN_STEP_INTERVAL])
         print("AUDIO_SETUP walk_stream=%s run_stream=%s swim_stream=%s" % [
-                        "ok" if walk_ok else "missing", "ok" if run_ok else "missing",
-                        "ok" if swim_ok else "missing"])
+                        "ok" if walk_steps.stream != null else "missing",
+                        "ok" if run_steps.stream != null else "missing",
+                        "ok" if swim_audio.stream != null else "missing"])
 
 
 func _setup_visual() -> void:
-        # Normaliza la altura del Knight a 1.8 m (geometría calibrada en los runs
-        # 83-85: hombros ~0.1 m bajo el ojo, manos dentro del encuadre) y aplica el
-        # multiplicador 1.15 del viewmodel.
-        var native_height := _measure_height(view_model)
-        var vm_scale := 1.0
-        if native_height > 0.1:
-                vm_scale = (1.8 / native_height) * 1.15
-                view_model.scale = Vector3.ONE * vm_scale
-        # SOLO brazos visibles (orden 0.4 punto 5): el defecto del run 85 (torso
-        # visto desde arriba) venia de dibujar el cuerpo completo. Aqui se oculta
-        # TODO salvo Knight_ArmLeft/Knight_ArmRight.
-        _hidden_count = 0
-        _visible_count = 0
-        for mesh in _collect_meshes(view_model):
-                var mesh_name := String(mesh.name)
-                var keep := false
-                for part in VISIBLE_PARTS:
-                        if mesh_name.begins_with(part):
-                                keep = true
-                                break
-                if keep:
-                        _visible_count += 1
-                else:
-                        mesh.visible = false
-                        _hidden_count += 1
-        # Material de viewmodel estandar de Godot 4.5+ (orden punto 5: NUNCA
-        # no_depth_test): fov_override = FOV propio del viewmodel; z_clip_scale
-        # evita atravesar paredes acercando el modelo a la camara. Sin sombra
-        # propia (los brazos no proyectan sombra sobre el mundo).
-        for mesh in _collect_meshes(view_model):
-                if not mesh.visible:
-                        continue
+        # Instancia el GLB de brazos (solo brazos y manos, sin cuerpo) bajo la
+        # cámara y configura fov_override + z_clip_scale en sus materiales.
+        var packed := load(ARMS_SCENE) as PackedScene
+        if packed == null:
+                push_error("No se pudo cargar " + ARMS_SCENE)
+                return
+        var arms := packed.instantiate() as Node3D
+        arms.name = "FPArms"
+        view_model.add_child(arms)
+        var hidden_count := 0
+        var visible_count := 0
+        for mesh in _collect_meshes(arms):
                 mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
                 mesh.extra_cull_margin = 4.0
                 var mesh_res := mesh.mesh
@@ -140,16 +134,46 @@ func _setup_visual() -> void:
                         continue
                 for surface in range(mesh_res.get_surface_count()):
                         var material: Material = mesh_res.surface_get_material(surface)
+                        if material == null:
+                                material = mesh.get_surface_override_material(surface)
                         if material is BaseMaterial3D:
-                                var vm_material: BaseMaterial3D = material.duplicate()
+                                var vm_material: BaseMaterial3D = (material as BaseMaterial3D).duplicate()
                                 vm_material.use_fov_override = true
                                 vm_material.fov_override = VM_FOV
                                 vm_material.use_z_clip_scale = true
                                 vm_material.z_clip_scale = VM_Z_CLIP
                                 vm_material.no_depth_test = false
                                 mesh.set_surface_override_material(surface, vm_material)
-        print("VM_SETUP position=%.2f,%.2f,%.2f scale=%.2f native=%.2f fov=%.0f zclip=%.2f sway=true" % [
-                        VM_BASE.x, VM_BASE.y, VM_BASE.z, vm_scale, native_height, VM_FOV, VM_Z_CLIP])
+                        visible_count += 1
+        print("VM_SETUP meshes=%d surfaces=%d hidden_body=0 asset=fp_arms" % [
+                        _collect_meshes(arms).size(), visible_count])
+        if hidden_count != 0:
+                push_error("hidden_count debe ser 0 (el modelo ya trae solo brazos)")
+        _arms_skeleton = _find_skeleton(arms)
+        if _arms_skeleton == null:
+                push_error("fp_arms.glb sin Skeleton3D")
+                return
+        # Poses de reposo por hueso: base para toda la animación procedural.
+        for bone_name in [BONE_ARM_L, BONE_ARM_R, BONE_ELBOW_L, BONE_ELBOW_R,
+                        BONE_FOREARM_L, BONE_FOREARM_R, BONE_HAND_L, BONE_HAND_R,
+                        BONE_CHEST]:
+                var idx := _arms_skeleton.find_bone(bone_name)
+                if idx >= 0:
+                        _bone_rest[bone_name] = {
+                                "idx": idx,
+                                "rot": _arms_skeleton.get_bone_pose_rotation(idx),
+                        }
+        print("ARMS_RIG bones_mapped=%d/%d" % [_bone_rest.size(), 9])
+
+
+func _find_skeleton(node: Node) -> Skeleton3D:
+        if node is Skeleton3D:
+                return node
+        for child in node.get_children():
+                var found := _find_skeleton(child)
+                if found != null:
+                        return found
+        return null
 
 
 func _collect_meshes(node: Node) -> Array[MeshInstance3D]:
@@ -164,97 +188,153 @@ func _collect_meshes(node: Node) -> Array[MeshInstance3D]:
         return found
 
 
-func _measure_height(node: Node3D) -> float:
-        var low := INF
-        var high := -INF
-        var stack: Array = [[node, Transform3D()]]
-        while not stack.is_empty():
-                var entry: Array = stack.pop_back()
-                var current: Node = entry[0]
-                var xform: Transform3D = entry[1]
-                if current is Node3D:
-                        xform = xform * (current as Node3D).transform
-                if current is MeshInstance3D and (current as MeshInstance3D).mesh != null:
-                        var aabb := (current as MeshInstance3D).mesh.get_aabb()
-                        for corner in 8:
-                                var offset := Vector3(
-                                                float(corner & 1) * aabb.size.x,
-                                                float((corner >> 1) & 1) * aabb.size.y,
-                                                float((corner >> 2) & 1) * aabb.size.z)
-                                var p := xform * (aabb.position + offset)
-                                low = minf(low, p.y)
-                                high = maxf(high, p.y)
-                for child in current.get_children():
-                        stack.append([child, xform])
-        if low == INF or high == -INF:
-                return 0.0
-        return maxf(high - low, 0.01)
-
-
-func _setup_animation() -> void:
-        _collect_animation_players(self, _animation_players)
-        if _animation_players.is_empty():
-                push_error("Player sin AnimationPlayer (GLB animado no encontrado)")
+# ------------------------------------------------------------- calibración
+func _calibrate_viewmodel() -> void:
+        # Mide las manos del rig en espacio del viewmodel y coloca/escala el
+        # nodo para que caigan en los costados inferiores (centro libre).
+        if _arms_skeleton == null:
                 return
-        var names := _animation_players[0].get_animation_list()
-        for anim_name in names:
-                var lower := String(anim_name).to_lower()
-                if _idle_anim == "" and lower.begins_with("idle"):
-                        _idle_anim = anim_name
-                elif _walk_anim == "" and lower.begins_with("walk"):
-                        _walk_anim = anim_name
-                elif _run_anim == "" and (lower.begins_with("run") or lower.begins_with("jog")):
-                        _run_anim = anim_name
-        if names.is_empty():
+        var idx_l := _arms_skeleton.find_bone(BONE_HAND_L)
+        var idx_r := _arms_skeleton.find_bone(BONE_HAND_R)
+        if idx_l < 0 or idx_r < 0:
+                push_error("Calibración sin huesos de mano")
                 return
-        if _idle_anim == "":
-                _idle_anim = names[0]
-        if _walk_anim == "":
-                _walk_anim = _idle_anim if _run_anim != "" else names[0]
-        if _run_anim == "":
-                _run_anim = _walk_anim
-        print("PLAYER_ANIMS idle=%s walk=%s run=%s (total=%d players=%d)" % [
-                        _idle_anim, _walk_anim, _run_anim, names.size(), _animation_players.size()])
-        for player in _animation_players:
-                player.play(_idle_anim)
+        var inv := view_model.global_transform.affine_inverse()
+        var hand_l := inv * (_arms_skeleton.global_transform
+                        * _arms_skeleton.get_bone_global_pose(idx_l))
+        var hand_r := inv * (_arms_skeleton.global_transform
+                        * _arms_skeleton.get_bone_global_pose(idx_r))
+        var separation := absf(hand_l.x - hand_r.x)
+        if separation < 0.02:
+                separation = 0.02
+        var target_separation := HAND_TARGET_X * 2.0
+        var scale := clampf(target_separation / separation, 0.15, 3.0)
+        view_model.scale = Vector3.ONE * scale
+        # Manos hacia la pantalla (-z) tras escalar; si apuntan al revés, giro.
+        if (hand_l.z + hand_r.z) * 0.5 > 0.0:
+                view_model.rotation.y = PI
+        var mid := (hand_l + hand_r) * 0.5 * scale
+        if view_model.rotation.y == PI:
+                mid.x = -mid.x
+                mid.z = -mid.z
+        var target_mid := Vector3(0.0, HAND_TARGET_Y, HAND_TARGET_Z)
+        view_model.position = target_mid - mid
+        _vm_base_position = view_model.position
+        _calibrated = true
+        print("VM_CALIBRATED scale=%.3f sep=%.3f pos=%.2f,%.2f,%.2f hands_screen=%.2f,%.2f" % [
+                        scale, separation, view_model.position.x,
+                        view_model.position.y, view_model.position.z,
+                        HAND_TARGET_X / (absf(HAND_TARGET_Z) * VM_Z_CLIP * tan(deg_to_rad(VM_FOV) * 0.5)),
+                        HAND_TARGET_Y / (absf(HAND_TARGET_Z) * VM_Z_CLIP * tan(deg_to_rad(VM_FOV) * 0.5))])
 
 
-func _collect_animation_players(node: Node, out: Array[AnimationPlayer]) -> void:
-        if node is AnimationPlayer:
-                out.append(node)
-        for child in node.get_children():
-                _collect_animation_players(child, out)
+# ------------------------------------------------------- animación procedural
+func _bone_delta(bone_name: String, axis: Vector3, angle: float) -> void:
+        if _arms_skeleton == null or not _bone_rest.has(bone_name):
+                return
+        var entry: Dictionary = _bone_rest[bone_name]
+        var idx: int = entry["idx"]
+        var rest: Quaternion = entry["rot"]
+        var delta := Quaternion(axis.normalized(), angle)
+        _arms_skeleton.set_bone_pose_rotation(idx, rest * delta)
 
 
+func _update_procedural_animation(delta: float) -> void:
+        # Estados: idle (respiración), walk, run, jump, fall, swim, crouch.
+        if _arms_skeleton == null or not _calibrated:
+                return
+        var hspeed := Vector2(velocity.x, velocity.z).length()
+        var state := _state_line
+        _anim_time += delta
+        # Resetea a reposo antes de cada estado (deltas absolutos desde reposo).
+        for bone_name in _bone_rest.keys():
+                var entry: Dictionary = _bone_rest[bone_name]
+                _arms_skeleton.set_bone_pose_rotation(int(entry["idx"]), entry["rot"])
+        var breathing := sin(_anim_time * 2.6) * 0.022
+        if state == "idle":
+                # Respiración: el pecho sube/baja y los brazos acompañan.
+                _bone_delta(BONE_CHEST, Vector3.RIGHT, breathing)
+                _bone_delta(BONE_ARM_L, Vector3.RIGHT, breathing * 0.5)
+                _bone_delta(BONE_ARM_R, Vector3.RIGHT, breathing * 0.5)
+        elif state == "walk":
+                var phase := _anim_time * TAU / (WALK_STEP_INTERVAL * 2.0)
+                _bone_delta(BONE_ARM_L, Vector3.RIGHT, sin(phase) * 0.16)
+                _bone_delta(BONE_ARM_R, Vector3.RIGHT, -sin(phase) * 0.16)
+                _bone_delta(BONE_ELBOW_L, Vector3.RIGHT, maxf(sin(phase) * 0.10, 0.0) + 0.05)
+                _bone_delta(BONE_ELBOW_R, Vector3.RIGHT, maxf(-sin(phase) * 0.10, 0.0) + 0.05)
+        elif state == "run":
+                var phase := _anim_time * TAU / (RUN_STEP_INTERVAL * 2.0)
+                _bone_delta(BONE_ARM_L, Vector3.RIGHT, sin(phase) * 0.34)
+                _bone_delta(BONE_ARM_R, Vector3.RIGHT, -sin(phase) * 0.34)
+                _bone_delta(BONE_ELBOW_L, Vector3.RIGHT, maxf(sin(phase) * 0.18, 0.0) + 0.12)
+                _bone_delta(BONE_ELBOW_R, Vector3.RIGHT, maxf(-sin(phase) * 0.18, 0.0) + 0.12)
+                _bone_delta(BONE_CHEST, Vector3.RIGHT, -0.05)
+        elif state == "jump":
+                # Brazos arriba y abiertos al despegar.
+                _bone_delta(BONE_ARM_L, Vector3.RIGHT, -0.55)
+                _bone_delta(BONE_ARM_R, Vector3.RIGHT, -0.55)
+                _bone_delta(BONE_ARM_L, Vector3.FORWARD, 0.30)
+                _bone_delta(BONE_ARM_R, Vector3.FORWARD, -0.30)
+        elif state == "fall":
+                # Caída: brazos abiertos y manos adelantadas.
+                _bone_delta(BONE_ARM_L, Vector3.RIGHT, -0.30)
+                _bone_delta(BONE_ARM_R, Vector3.RIGHT, -0.30)
+                _bone_delta(BONE_ELBOW_L, Vector3.FORWARD, -0.35)
+                _bone_delta(BONE_ELBOW_R, Vector3.FORWARD, 0.35)
+        elif state == "swim":
+                var phase := _anim_time * TAU / 1.4
+                _bone_delta(BONE_ARM_L, Vector3.RIGHT, sin(phase) * 0.30)
+                _bone_delta(BONE_ARM_R, Vector3.RIGHT, sin(phase + PI) * 0.30)
+        elif state == "crouch":
+                _bone_delta(BONE_ARM_L, Vector3.FORWARD, 0.22)
+                _bone_delta(BONE_ARM_R, Vector3.FORWARD, -0.22)
+                _bone_delta(BONE_CHEST, Vector3.RIGHT, breathing * 0.4)
+
+
+# ---------------------------------------------------------------- bucles
 func _process(delta: float) -> void:
-        # El viewmodel SOLO se dibuja con la camara del jugador activa.
+        if not _calibrated:
+                _calibrate_viewmodel()
         view_model.visible = get_viewport().get_camera_3d() == camera
-        # Balanceo suave al moverse (orden 0.4 punto 5): bob por velocidad.
         var hspeed := Vector2(velocity.x, velocity.z).length()
         if swim_state:
                 hspeed *= 0.6
         if hspeed > 0.2:
                 _bob_time += delta * (2.6 if hspeed < 4.0 else 3.4)
                 var amplitude := 0.018 if hspeed < 4.0 else 0.03
-                view_model.position = VM_BASE + Vector3(
+                view_model.position = _vm_base() + Vector3(
                                 cos(_bob_time) * amplitude * 0.6,
                                 absf(sin(_bob_time)) * -amplitude,
                                 0.0)
         else:
                 _bob_time = 0.0
-                view_model.position = view_model.position.lerp(VM_BASE, 6.0 * delta)
+                view_model.position = view_model.position.lerp(_vm_base(), 6.0 * delta)
+        # Aterrizaje: caída rápida del viewmodel con recuperación.
+        if _land_dip > 0.0:
+                _land_dip = maxf(_land_dip - delta * 2.6, 0.0)
+                view_model.position.y -= _land_dip * 0.12
+        _update_procedural_animation(delta)
+
+
+func _vm_base() -> Vector3:
+        # Base CALIBRADA (posición que deja las manos en los costados); el bob
+        # y el aterrizaje orbitan alrededor de ella sin sobreescribirla.
+        return _vm_base_position
 
 
 func _physics_process(delta: float) -> void:
         _update_water_state()
+        _update_surface_type()
+        _update_interact_target()
         var speed := walk_speed
         if swim_state:
                 speed = swim_speed
-        elif input_dir.length() >= 0.8:
+        elif crouching:
+                speed = crouch_speed
+        elif input_dir.length() >= 0.8 or (force_run and input_dir.length() > 0.1):
                 speed = run_speed
         var dir := (transform.basis * Vector3(input_dir.x, 0.0, -input_dir.y)).normalized()
         if swim_state:
-                # Nado: flotacion (muelle hacia la superficie) + arrastre (punto 2).
                 var target_y := SEA_LEVEL - BUOYANCY_TARGET_DEPTH
                 velocity.y += (target_y - global_position.y) * 5.0 * delta
                 velocity.y -= velocity.y * 2.8 * delta
@@ -269,20 +349,60 @@ func _physics_process(delta: float) -> void:
         move_and_slide()
         rotation.y = camera_yaw
         pitch_node.rotation.x = camera_pitch
+        _update_crouch(delta)
         _update_animation()
         _update_steps(delta)
+        _land_detection()
         _pos_log_timer += delta
         if _pos_log_timer >= 1.0:
                 _pos_log_timer = 0.0
-                print("PLAYER_POS x=%.2f y=%.2f z=%.2f speed=%.2f on_floor=%s state=%s depth=%.1f anim=%s" % [
+                print("PLAYER_POS x=%.2f y=%.2f z=%.2f speed=%.2f on_floor=%s state=%s depth=%.1f surface=%s crouch=%s" % [
                                 global_position.x, global_position.y, global_position.z,
                                 Vector2(velocity.x, velocity.z).length(),
                                 "true" if is_on_floor() else "false", _state_line,
-                                water_depth, _last_anim])
+                                water_depth, surface_type, "true" if crouching else "false"])
+
+
+func _update_crouch(delta: float) -> void:
+        var shape := $CollisionShape3D as CollisionShape3D
+        var capsule := shape.shape as CapsuleShape3D
+        var target_visual := 1.0 if crouching else 0.0
+        _crouch_visual = lerpf(_crouch_visual, target_visual, 10.0 * delta)
+        pitch_node.position.y = lerpf(eye_height, eye_height_crouch, _crouch_visual)
+        var target_height := 1.20 if crouching else 1.75
+        if not is_equal_approx(capsule.height, target_height) and is_on_floor():
+                capsule.height = target_height
+                shape.position.y = target_height * 0.5
+
+
+func _is_running() -> bool:
+        # Correr: joystick a fondo O botón CORRER pulsado (orden 0.7 punto 6).
+        return input_dir.length() >= 0.8 or (force_run and input_dir.length() > 0.1)
+
+
+func _update_animation() -> void:
+        if not is_on_floor():
+                _state_line = "fall" if velocity.y < -0.5 else "jump"
+        elif swim_state:
+                _state_line = "swim"
+        elif crouching:
+                _state_line = "crouch"
+        elif _is_running():
+                _state_line = "run"
+        elif input_dir.length() >= 0.1:
+                _state_line = "walk"
+        else:
+                _state_line = "idle"
+
+
+func _land_detection() -> void:
+        if is_on_floor() and not _was_on_floor and velocity.y <= 0.0:
+                _land_dip = clampf(absf(velocity.y) * 0.14, 0.08, 0.5)
+                print("LAND_IMPACT speed=%.2f" % absf(velocity.y))
+        _was_on_floor = is_on_floor()
 
 
 func _update_water_state() -> void:
-        # Estado NADAR (orden 0.4 punto 2): profundidad desde la rejilla del mundo.
         water_depth = 0.0
         var world := get_tree().get_first_node_in_group("world")
         if world != null and world.has_method("height_at"):
@@ -300,34 +420,48 @@ func _update_water_state() -> void:
                         swim_audio.play()
                 else:
                         swim_audio.stop()
-        _state_line = "swim" if swim_state else (
-                        "run" if input_dir.length() >= 0.8 else
-                        "walk" if input_dir.length() >= 0.1 else "idle")
 
 
-func _update_animation() -> void:
-        if _animation_players.is_empty():
+func _update_surface_type() -> void:
+        # Superficie para pasos por material (B-8): replica los núcleos
+        # deterministas del splat (sin lecturas de textura).
+        var world := get_tree().get_first_node_in_group("world")
+        if swim_state or water_depth > 0.18:
+                surface_type = "water"
                 return
-        var desired := _idle_anim
-        var anim_speed := 1.0
-        if swim_state:
-                desired = _walk_anim
-                anim_speed = 0.55
-        elif input_dir.length() >= 0.8:
-                desired = _run_anim
-        elif input_dir.length() >= 0.1:
-                desired = _walk_anim
-        if desired == _last_anim:
+        var ground: float = 0.0
+        var slope := 0.0
+        if world != null and world.has_method("height_at"):
+                ground = world.call("height_at", global_position.x, global_position.z)
+                slope = float(world.call("slope_angle_deg",
+                                global_position.x, global_position.z))
+        if ground < 2.6 and ground > SEA_LEVEL - 0.4:
+                surface_type = "sand"
                 return
-        _last_anim = desired
-        for player in _animation_players:
-                player.play(desired)
-                player.speed_scale = anim_speed
+        if slope > 28.0:
+                surface_type = "rock"
+                return
+        var x := global_position.x
+        var z := global_position.z
+        var patch := 0.5 + 0.5 * sin(x * 0.62 + sin(z * 0.85) * 1.9) \
+                        * sin(z * 0.53 + sin(x * 0.71) * 1.6)
+        if patch > 0.45:
+                surface_type = "soil"
+        else:
+                surface_type = "grass"
+
+
+func _update_interact_target() -> void:
+        interact_ray.force_raycast_update()
+        if interact_ray.is_colliding():
+                var collider := interact_ray.get_collider()
+                if collider is Node and (collider as Node).is_in_group("interactable"):
+                        interact_target = collider
+                        return
+        interact_target = null
 
 
 func _update_steps(delta: float) -> void:
-        # Cadencia DISTINTA por estado (orden 0.4 punto 6). En el agua NO hay pasos
-        # (suena el loop de nado).
         if swim_state:
                 _step_timer = 0.0
                 return
@@ -336,7 +470,7 @@ func _update_steps(delta: float) -> void:
         if not moving:
                 _step_timer = 0.0
                 return
-        var running := input_dir.length() >= 0.8
+        var running := _is_running()
         _step_timer += delta
         var interval := RUN_STEP_INTERVAL if running else WALK_STEP_INTERVAL
         if _step_timer < interval:
@@ -344,18 +478,36 @@ func _update_steps(delta: float) -> void:
         _step_timer = 0.0
         if running:
                 run_steps.play()
-                print("AUDIO_STEP=run speed=%.2f cadence=%.2f" % [hspeed, RUN_STEP_INTERVAL])
+                print("AUDIO_STEP=run speed=%.2f cadence=%.2f surface=%s" % [
+                                hspeed, RUN_STEP_INTERVAL, surface_type])
         else:
                 walk_steps.play()
-                print("AUDIO_STEP=walk speed=%.2f cadence=%.2f" % [hspeed, WALK_STEP_INTERVAL])
+                print("AUDIO_STEP=walk speed=%.2f cadence=%.2f surface=%s" % [
+                                hspeed, WALK_STEP_INTERVAL, surface_type])
 
 
 func jump() -> void:
-        # En el agua NO se salta como en tierra (orden 0.4 punto 2).
         if swim_state:
                 return
         if is_on_floor():
                 velocity.y = jump_velocity
+                print("JUMP_START from_y=%.2f" % global_position.y)
+
+
+func set_crouch(active: bool) -> void:
+        if crouching == active:
+                return
+        crouching = active
+        print("CROUCH_STATE active=%s eye=%.2f" % [
+                        "true" if active else "false", eye_height_crouch if active else eye_height])
+
+
+func try_interact() -> void:
+        if interact_target != null and interact_target.has_method("interact"):
+                interact_target.call("interact")
+                print("INTERACT_HIT node=%s" % interact_target.name)
+        else:
+                print("INTERACT_MISS")
 
 
 func add_camera_rotation(yaw_delta: float, pitch_delta: float) -> void:

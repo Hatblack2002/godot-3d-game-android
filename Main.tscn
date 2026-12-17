@@ -18,9 +18,11 @@ far = 1400.0
 rotation = Vector3(-0.72, -0.58, 0)
 light_energy = 1.05
 shadow_enabled = true
-shadow_blur = 0.7
-directional_shadow_max_distance = 200.0
+shadow_blur = 0.5
+directional_shadow_max_distance = 85.0
 directional_shadow_mode = 1
+directional_shadow_split_1 = 0.45
+directional_shadow_pssm_softshadow_transition = 0.6
 
 [node name="Player" parent="." instance=ExtResource("3")]
 

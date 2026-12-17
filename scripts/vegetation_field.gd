@@ -25,20 +25,32 @@ const HALF_WORLD := 500.0
 const SPAWN_EXCLUSION := 12.0
 const SECTOR_VIS_DIST := 260.0
 const WIND_STRENGTH := 0.10
+# ORDEN 0.7 punto 4: LOS ARBOLES usan una rejilla FINA de 8x8 (125 m) con
+# impostores: real < 110 m, impostor 110-240 m, oculto > 240 m.
+const TREE_SECTOR_SIZE := 125.0
+const TREE_SECTORS_PER_SIDE := 8
+const TREE_REAL_DIST := 110.0
+const TREE_IMPOSTOR_DIST := 240.0
+const IMPOSTOR_TEX_SIZE := 256
 
 # campo, proto, cantidad, altura_min, altura_max, pendiente_max, var_escala,
-# semilla, sombras, altura_objetivo_m, registro_de_colision.
+# semilla, sombras, altura_objetivo_m, registro_de_colision, impostor.
+# ORDEN 0.7 punto 1 (tabla de escalas objetivo):
+#   pinos 10-20 m -> 14.0 con var 0.30 (9.8-18.2) | frondosos 6-12 -> 9.0 (6.3-11.7)
+#   arbustos 0.8-1.5 -> 1.15/1.12 var 0.30 | rocas 0.4-2.0 -> 1.2 var 1.28 (0.43-1.97)
+#   flores ~0.41 m nativas (sin cambio). Orden 0.7 punto 4: MAS árboles y
+#   arbustos (el mundo debe verse vivo); el coste lo absorben los impostores.
 const FIELDS := [
-        ["Pines", "glb:tree_b", 210, 2.8, 34.0, 30.0, 0.30, 12345, true, 8.5, "tree"],
-        ["BroadleafTrees", "glb:tree_a", 170, 1.6, 14.0, 26.0, 0.30, 23456, true, 7.0, "tree"],
-        ["ShrubsA", "glb:shrub_a", 260, 1.2, 28.0, 34.0, 0.40, 34567, false, 1.4, ""],
-        ["ShrubsB", "glb:shrub_b", 240, 1.2, 26.0, 30.0, 0.40, 45678, false, 1.3, ""],
-        ["RocksA", "glb:rock_a", 130, 0.7, 40.0, 85.0, 0.35, 54321, true, 1.5, "rock"],
-        ["RocksB", "glb:rock_b", 130, 0.7, 40.0, 85.0, 0.35, 65432, true, 1.4, "rock"],
-        ["RocksC", "glb:rock_c", 130, 0.7, 40.0, 80.0, 0.35, 76543, true, 1.6, "rock"],
-        ["FlowersWhite", "proto:FlowerWhite", 320, 1.2, 9.0, 18.0, 0.45, 87654, false, 1.0, ""],
-        ["FlowersYellow", "proto:FlowerYellow", 260, 1.2, 9.0, 18.0, 0.45, 97654, false, 1.0, ""],
-        ["FlowersRed", "proto:FlowerRed", 220, 1.2, 9.0, 18.0, 0.45, 98765, false, 1.0, ""],
+        ["Pines", "glb:tree_b", 320, 2.8, 34.0, 30.0, 0.30, 12345, true, 14.0, "tree", true],
+        ["BroadleafTrees", "glb:tree_a", 260, 1.6, 14.0, 26.0, 0.30, 23456, true, 9.0, "tree", true],
+        ["ShrubsA", "glb:shrub_a", 420, 1.2, 28.0, 34.0, 0.30, 34567, false, 1.15, "", false],
+        ["ShrubsB", "glb:shrub_b", 380, 1.2, 26.0, 30.0, 0.30, 45678, false, 1.12, "", false],
+        ["RocksA", "glb:rock_a", 150, 0.7, 40.0, 85.0, 1.28, 54321, true, 1.2, "rock", false],
+        ["RocksB", "glb:rock_b", 150, 0.7, 40.0, 85.0, 1.28, 65432, true, 1.2, "rock", false],
+        ["RocksC", "glb:rock_c", 150, 0.7, 40.0, 80.0, 1.28, 76543, true, 1.2, "rock", false],
+        ["FlowersWhite", "proto:FlowerWhite", 380, 1.2, 9.0, 18.0, 0.45, 87654, false, 1.0, "", false],
+        ["FlowersYellow", "proto:FlowerYellow", 300, 1.2, 9.0, 18.0, 0.45, 97654, false, 1.0, "", false],
+        ["FlowersRed", "proto:FlowerRed", 260, 1.2, 9.0, 18.0, 0.45, 98765, false, 1.0, "", false],
 ]
 
 var world: Node3D
@@ -57,7 +69,14 @@ var props_registry: Array = []
 var proto_shapes: Dictionary = {}       # proto -> {trunk_radius, trunk_height, convex_points, radius}
 var spawn_clearance_center := Vector3.ZERO
 var _rock_hulls: Dictionary = {}
-const SPAWN_CLEARANCE := 16.0
+const SPAWN_CLEARANCE := 12.0
+# Impostores por campo de árboles (orden 0.7 punto 4).
+var _tree_fields: Array[String] = []
+var _tree_sector_nodes: Dictionary = {}   # "Campo|sx|sz" -> {real: MMI, impostor: MMI}
+var _tree_impostor_mesh: QuadMesh
+var _tree_impostor_materials: Dictionary = {}  # field -> ShaderMaterial/StandardMaterial
+var _impostor_ready := false
+var _tree_vis_log := ""
 
 
 func _ready() -> void:
@@ -69,8 +88,13 @@ func _ready() -> void:
         # Spawn del mundo (zona libre de props para capturas y movimiento).
         if world != null and world.get("spawn_position") != null:
                 spawn_clearance_center = world.get("spawn_position")
+        # El QuadMesh de impostores debe existir ANTES de construir los campos
+        # (los sectores de árboles lo referencian); las texturas se hornean luego.
+        _tree_impostor_mesh = QuadMesh.new()
+        _tree_impostor_mesh.size = Vector2(1.0, 1.0)
         _build_all_fields()
         _print_stats()
+        _prepare_impostors()
 
 
 func _load_stats() -> Dictionary:
@@ -280,6 +304,14 @@ func _build_all_fields() -> void:
                 if prototype["mesh"] != null and field[10] != "":
                         _collect_proto_shapes(field[10], spec.trim_prefix("glb:"), prototype)
                 _build_field(field, prototype)
+                # Auditoría de escala REAL por campo (orden 0.7 punto 1):
+                # rango = altura objetivo × variación por instancia [1-var/2, 1+var/2].
+                var variation: float = field[6]
+                print("SCALE_AUDIT kind=%s min=%.3f max=%.3f target=%.3f" % [
+                                field_name.to_lower(),
+                                target_height * (1.0 - variation * 0.5),
+                                target_height * (1.0 + variation * 0.5),
+                                target_height])
 
 
 func _load_rock_hulls() -> Dictionary:
@@ -369,6 +401,7 @@ func _build_field(field: Array, prototype: Dictionary) -> void:
         var seed_value: int = field[7]
         var shadows: bool = field[8]
         var register_kind: String = field[10]
+        var impostor: bool = field.size() > 11 and bool(field[11])
         var mesh: ArrayMesh = prototype["mesh"]
         if mesh == null:
                 push_error("Prototipo sin malla fusionada: " + field_name)
@@ -418,7 +451,9 @@ func _build_field(field: Array, prototype: Dictionary) -> void:
                 var yaw: float = candidate["yaw"]
                 var xform := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale),
                                 Vector3(px, h, pz))
-                var sector_key := _sector_key_of(px, pz)
+                # Los campos de ARBOLES usan la rejilla FINA de 125 m (impostores);
+                # el resto, los sectores de 250 m.
+                var sector_key := _tree_sector_key_of(px, pz) if impostor else _sector_key_of(px, pz)
                 if not per_sector_count.has(sector_key):
                         per_sector_count[sector_key] = 0
                 per_sector_count[sector_key] = int(per_sector_count[sector_key]) + 1
@@ -438,9 +473,15 @@ func _build_field(field: Array, prototype: Dictionary) -> void:
                                 "scale": scale,
                         })
         _counts[field_name] = placed
-        _create_sector_multimeshes(field_name, mesh, shadows)
-        print("FIELD_BUILT field=%s placed=%d candidates=%d sectors=%d" % [
-                        field_name.to_lower(), placed, accepted.size(), per_sector_count.size()])
+        if impostor:
+                _tree_fields.append(field_name)
+                _create_tree_sector_multimeshes(field_name, mesh, shadows,
+                                prototype["aabb"])
+        else:
+                _create_sector_multimeshes(field_name, mesh, shadows)
+        print("FIELD_BUILT field=%s placed=%d candidates=%d sectors=%d impostor=%s" % [
+                        field_name.to_lower(), placed, accepted.size(),
+                        per_sector_count.size(), "true" if impostor else "false"])
 
 
 var _transforms: Dictionary = {}
@@ -464,6 +505,162 @@ func _sector_key_of(px: float, pz: float) -> String:
         var sx := clampi(int((px + HALF_WORLD) / SECTOR_SIZE), 0, SECTORS_PER_SIDE - 1)
         var sz := clampi(int((pz + HALF_WORLD) / SECTOR_SIZE), 0, SECTORS_PER_SIDE - 1)
         return "%d_%d" % [sx, sz]
+
+
+func _tree_sector_key_of(px: float, pz: float) -> String:
+        var sx := clampi(int((px + HALF_WORLD) / TREE_SECTOR_SIZE), 0, TREE_SECTORS_PER_SIDE - 1)
+        var sz := clampi(int((pz + HALF_WORLD) / TREE_SECTOR_SIZE), 0, TREE_SECTORS_PER_SIDE - 1)
+        return "%d_%d" % [sx, sz]
+
+
+# ------------------------------------------------------------ impostores
+func _prepare_impostors() -> void:
+        # Hornear UNA textura de impostor por campo de árboles: se renderiza el
+        # prototipo real en un SubViewport transparente y se usa como billboard.
+        # En headless (pruebas sin GPU) el horneado no funciona: los impostores
+        # se quedan sin crear y los árboles lejanos se ocultan (> 110 m), igual
+        # que en el build 107; con xvfb el horneado sí ocurre.
+        if DisplayServer.get_name() == "headless":
+                print("IMPOSTOR baked=0 reason=headless far_trees_hidden=true")
+                return
+        if _tree_fields.is_empty():
+                return
+        for field_name in _tree_fields:
+                var texture := _bake_tree_impostor(field_name)
+                if texture == null:
+                        continue
+                var material := StandardMaterial3D.new()
+                material.albedo_texture = texture
+                material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+                material.alpha_scissor_threshold = 0.35
+                material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+                material.billboard_keep_scale = true
+                material.cull_mode = BaseMaterial3D.CULL_DISABLED
+                material.roughness = 1.0
+                material.metallic = 0.0
+                material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+                _tree_impostor_materials[field_name] = material
+                var mmi_list: Array = _tree_sector_nodes.get(field_name, [])
+                for node_entry in mmi_list:
+                        var impostor_mmi: MultiMeshInstance3D = node_entry["impostor"]
+                        impostor_mmi.material_override = material
+                        impostor_mmi.visible = false
+        _impostor_ready = not _tree_impostor_materials.is_empty()
+        print("IMPOSTOR baked=%d size=%d real_dist=%.0f far_dist=%.0f" % [
+                        _tree_impostor_materials.size(), IMPOSTOR_TEX_SIZE,
+                        TREE_REAL_DIST, TREE_IMPOSTOR_DIST])
+
+
+func _bake_tree_impostor(field_name: String) -> ImageTexture:
+        # Render del prototipo (multimesh no necesario: la textura es del modelo
+        # base). Cámara frontal, fondo transparente, 2 frames y captura.
+        var meshes: Array = []
+        for child in get_children():
+                if child is MultiMeshInstance3D and String(child.name).begins_with(field_name):
+                        var mm: MultiMesh = (child as MultiMeshInstance3D).multimesh
+                        if mm != null and mm.mesh != null:
+                                meshes.append(mm.mesh)
+        if meshes.is_empty():
+                return null
+        var viewport := SubViewport.new()
+        viewport.size = Vector2i(IMPOSTOR_TEX_SIZE, IMPOSTOR_TEX_SIZE)
+        viewport.transparent_bg = true
+        viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+        var world := World3D.new()
+        viewport.world_3d = world
+        add_child(viewport)
+        var mesh_instance := MeshInstance3D.new()
+        mesh_instance.mesh = meshes[0]
+        viewport.add_child(mesh_instance)
+        var aabb := (meshes[0] as ArrayMesh).get_aabb()
+        var height := maxf(aabb.size.y, 1.0)
+        var light := DirectionalLight3D.new()
+        light.rotation = Vector3(-0.9, 0.6, 0.0)
+        light.light_energy = 1.2
+        viewport.add_child(light)
+        var camera := Camera3D.new()
+        viewport.add_child(camera)
+        camera.position = Vector3(0.0, aabb.position.y + height * 0.52,
+                        height * 1.35 + aabb.size.z * 0.5)
+        camera.fov = 42.0
+        camera.near = 0.1
+        camera.far = height * 8.0
+        camera.look_at(Vector3(0.0, aabb.position.y + height * 0.5, 0.0), Vector3.UP)
+        camera.make_current()
+        var ambient := WorldEnvironment.new()
+        var env := Environment.new()
+        env.background_mode = Environment.BG_COLOR
+        env.background_color = Color(0, 0, 0, 0)
+        env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+        env.ambient_light_color = Color(1, 1, 1)
+        env.ambient_light_energy = 1.0
+        env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+        ambient.environment = env
+        viewport.add_child(ambient)
+        for frame in range(4):
+                await get_tree().process_frame
+        await RenderingServer.frame_post_draw
+        var image := viewport.get_texture().get_image()
+        viewport.queue_free()
+        if image == null or image.is_empty():
+                return null
+        # Recorta el margen transparente para aprovechar la textura completa.
+        var rect := image.get_used_rect()
+        if rect.size.x > 4 and rect.size.y > 4:
+                image = image.get_region(rect)
+        var texture := ImageTexture.create_from_image(image)
+        print("IMPOSTOR_TEX field=%s size=%dx%d" % [field_name.to_lower(),
+                        texture.get_width(), texture.get_height()])
+        return texture
+
+
+func _create_tree_sector_multimeshes(field_name: String, mesh: ArrayMesh,
+                shadows: bool, aabb: AABB) -> void:
+        var field_transforms: Dictionary = _transforms.get(field_name, {})
+        var node_list: Array = []
+        for sector_key in field_transforms.keys():
+                var list: Array = field_transforms[sector_key]
+                if list.is_empty():
+                        continue
+                var multimesh := MultiMesh.new()
+                multimesh.transform_format = MultiMesh.TRANSFORM_3D
+                multimesh.mesh = mesh
+                multimesh.instance_count = list.size()
+                for i in range(list.size()):
+                        multimesh.set_instance_transform(i, list[i])
+                var mmi := MultiMeshInstance3D.new()
+                mmi.name = "%s_%s" % [field_name, sector_key]
+                mmi.multimesh = multimesh
+                if not shadows:
+                        mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+                mmi.extra_cull_margin = 8.0
+                add_child(mmi)
+                # Impostor del mismo sector: quad por árbol, tamaño = copa.
+                var impostor := MultiMesh.new()
+                impostor.transform_format = MultiMesh.TRANSFORM_3D
+                impostor.mesh = _tree_impostor_mesh
+                impostor.instance_count = list.size()
+                var tree_height := maxf(aabb.size.y, 2.0)
+                var tree_width := maxf(aabb.size.x, aabb.size.z, tree_height * 0.5) * 1.18
+                for i in range(list.size()):
+                        var xf: Transform3D = list[i]
+                        var base := xf.origin
+                        impostor.set_instance_transform(i, Transform3D(
+                                        Basis().scaled(Vector3(tree_width * xf.basis.get_scale().x,
+                                                        tree_height * xf.basis.get_scale().y, 1.0)),
+                                        base + Vector3(0.0, tree_height * xf.basis.get_scale().y * 0.50, 0.0)))
+                var impostor_mmi := MultiMeshInstance3D.new()
+                impostor_mmi.name = "%s_Impostor_%s" % [field_name, sector_key]
+                impostor_mmi.multimesh = impostor
+                impostor_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+                impostor_mmi.visible = false
+                add_child(impostor_mmi)
+                node_list.append({"real": mmi, "impostor": impostor_mmi,
+                                "center": Vector3(
+                                        -HALF_WORLD + (float(int(sector_key.split("_")[0])) + 0.5) * TREE_SECTOR_SIZE,
+                                        0.0,
+                                        -HALF_WORLD + (float(int(sector_key.split("_")[1])) + 0.5) * TREE_SECTOR_SIZE)})
+        _tree_sector_nodes[field_name] = node_list
 
 
 func _create_sector_multimeshes(field_name: String, mesh: ArrayMesh, shadows: bool) -> void:
@@ -497,7 +694,8 @@ func _create_sector_multimeshes(field_name: String, mesh: ArrayMesh, shadows: bo
 
 
 func _physics_process(delta: float) -> void:
-        # Streaming por sectores: solo se dibuja la vegetacion cercana.
+        # Streaming por sectores: real < 110 m, impostor 110-240 m (árboles con
+        # textura horneada), oculto > 240 m; el resto de campos por sectores 250 m.
         _vis_timer += delta
         if _vis_timer < 0.4:
                 return
@@ -510,8 +708,7 @@ func _physics_process(delta: float) -> void:
         var visible_sectors := 0
         for sector_key in _sector_centers.keys():
                 var center: Vector3 = _sector_centers[sector_key]
-                var show := Vector2(center.x - p.x, center.z - p.z).length() < SECTOR_VIS_DIST
-                if show:
+                if Vector2(center.x - p.x, center.z - p.z).length() < SECTOR_VIS_DIST:
                         visible_sectors += 1
         for field_name in _sector_nodes.keys():
                 for mmi in _sector_nodes[field_name]:
@@ -522,7 +719,25 @@ func _physics_process(delta: float) -> void:
                         if show:
                                 var mm: MultiMesh = mmi.multimesh
                                 visible_instances += mm.instance_count
-        var line := "VEGETATION_SECTORS visible=%d/16 instances=%d" % [visible_sectors, visible_instances]
+        var impostor_instances := 0
+        for field_name in _tree_fields:
+                for node_entry in _tree_sector_nodes.get(field_name, []):
+                        var center: Vector3 = node_entry["center"]
+                        var distance := Vector2(center.x - p.x, center.z - p.z).length()
+                        var real_mmi: MultiMeshInstance3D = node_entry["real"]
+                        var impostor_mmi: MultiMeshInstance3D = node_entry["impostor"]
+                        var show_real := distance < TREE_REAL_DIST
+                        var show_impostor := _impostor_ready \
+                                        and distance >= TREE_REAL_DIST \
+                                        and distance < TREE_IMPOSTOR_DIST
+                        real_mmi.visible = show_real
+                        impostor_mmi.visible = show_impostor
+                        if show_real:
+                                visible_instances += real_mmi.multimesh.instance_count
+                        if show_impostor:
+                                impostor_instances += impostor_mmi.multimesh.instance_count
+        var line := "VEGETATION_SECTORS visible=%d/16 instances=%d impostors=%d" % [
+                        visible_sectors, visible_instances, impostor_instances]
         if line != _vis_log:
                 _vis_log = line
                 print(line)

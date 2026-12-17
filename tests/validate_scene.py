@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
-"""Prueba headless de escena (orden técnica COMPLETA, punto 2/4/5).
+"""Prueba headless de escena (ORDEN 0.7).
 
 Ejecuta Godot --headless con tests/scene_probe.gd: instancia Main.tscn y exige:
-- Player (CharacterBody3D) con su cámara PRIMERA PERSONA como única current
-  (altura de ojos 1.65 m, fov 75, near 0.05, far 500; sin cámara aérea current).
-- ArmsViewmodel (nodo de brazos/viewmodel en primera persona) con mallas del GLB.
-- AudioStreamPlayer de pasos (Walk/Run) con streams asignados.
-- AnimationPlayer del personaje con clips idle/walk/run (incluidos en el GLB).
-- HUD (DebugScreen) con memoria REAL (OS.get_static_memory_usage, no MEM: 0.0).
-- Joystick táctil, botón de salto y colisión HeightMapShape3D del terreno.
+- Player (CharacterBody3D) con su cámara PRIMERA PERSONA como única current;
+  cápsula 1.75 m y ojos a 1.65 m (orden 0.7 punto 1, auditoría de escala).
+- ViewModel fp_arms.glb: solo brazos/manos, rig >= 55 huesos, NINGUNA malla
+  Knight visible (prohibido el cuerpo), fov_override 50-65, z_clip_scale,
+  no_depth_test desactivado y AUTOCALIBRACIÓN de manos ejecutada (punto 2).
+- Animación PROCEDURAL (>= 9 huesos mapeados); el GLB no trae clips.
+- RayCast de interacción, crouch y force_run (punto 6).
+- AudioStreamPlayer de pasos (Walk/Run) y nado con streams asignados.
+- HUD con cadena de memoria que funciona en Android exportado (punto 5):
+  /proc/self/status VmRSS -> OS.get_memory_info -> monitor.
+- TouchControls con >= 6 botones, joystick flotante con zona muerta, panel de
+  ajustes con slider de sensibilidad y panel de CRÉDITOS con la atribución
+  CC-BY 4.0 de DJMaasen (punto 2).
+- Mundo: HeightMapShape3D, océano con shader, malla lejana global (punto 4),
+  4 muros invisibles, suelo anti-caída, GrassField y CollisionManager.
 
 Variables de entorno: GODOT_BIN (ruta al binario de Godot), GODOT_PROJECT
 (directorio del proyecto; por defecto el repo).
@@ -42,45 +50,65 @@ def main() -> None:
     else:
         fields = dict(pair.split("=", 1) for pair in match.group(1).split())
         expected_true = ("player", "fp_camera", "aerial_not_current", "arms_viewmodel",
-                         "arms_mesh", "arms_only_visible", "vm_fov_override",
-                         "vm_z_clip", "no_depth_test_off", "walk_audio", "run_audio",
-                         "swim_audio", "hud", "mem_real", "joystick", "jump",
-                         "touch_controls", "animplayer", "heightmap", "idle", "walk",
-                         "run", "ocean", "world_floor", "grass_field", "grass_built",
-                         "collision_manager", "ok")
+                         "arms_mesh", "no_knight_body", "vm_fov_override",
+                         "vm_z_clip", "no_depth_test_off", "vm_calibrated",
+                         "procedural_anim", "interact_ray", "crouch", "force_run",
+                         "walk_audio", "run_audio", "swim_audio", "hud", "mem_real",
+                         "touch_controls", "settings", "credits", "slider",
+                         "credits_djmaasen", "joystick_floating", "capsule_ok",
+                         "eye_ok", "ocean", "far_mesh", "world_floor", "grass_field",
+                         "grass_built", "collision_manager", "ok")
         for key in expected_true:
             if fields.get(key) != "true":
                 errors.append(f"SCENE_PROBE {key}={fields.get(key)} (se esperaba true)")
         cameras = int(fields.get("cameras", "0"))
         if cameras < 2:
             errors.append(f"SCENE_PROBE cameras={cameras} < 2 (jugador + aerea diagnostica)")
-        anims = int(fields.get("anims", "0"))
-        if anims < 3:
-            errors.append(f"SCENE_PROBE anims={anims} < 3: el GLB debe traer idle/walk/run")
+        arms_bones = int(fields.get("arms_bones", "0"))
+        if arms_bones < 55:
+            errors.append(f"SCENE_PROBE arms_bones={arms_bones} < 55: el rig fp_arms "
+                          "(60 huesos) no se importo completo")
+        buttons = int(fields.get("buttons", "0"))
+        if buttons < 6:
+            errors.append(f"SCENE_PROBE buttons={buttons} < 6 (saltar/correr/agacharse/"
+                          "usar/ajustes/créditos — orden 0.7 punto 6)")
+        capsule_height = float(fields.get("capsule_height", "0"))
+        if abs(capsule_height - 1.75) > 0.01:
+            errors.append(f"SCENE_PROBE capsule_height={capsule_height} != 1.75 "
+                          "(orden 0.7 punto 1: jugador 1,75 m)")
+        eye_height = float(fields.get("eye_height", "0"))
+        if abs(eye_height - 1.65) > 0.01:
+            errors.append(f"SCENE_PROBE eye_height={eye_height} != 1.65 (ojos a 1,65 m)")
+        dead_zone = float(fields.get("dead_zone", "0"))
+        if dead_zone < 0.05:
+            errors.append("SCENE_PROBE dead_zone<0.05: el joystick no tiene zona muerta")
         if fields.get("fp_camera") != "true":
             errors.append("La camara activa al iniciar no es la primera persona del "
-                          "Player (orden tecnica COMPLETA, punto 2)")
+                          "Player")
         if fields.get("aerial_not_current") != "true":
             errors.append("La camara aerea diagnostica sigue siendo current=true")
-        if fields.get("arms_only_visible") != "true":
-            errors.append("El viewmodel muestra partes prohibidas (cuerpo/cabeza/"
-                          "piernas) o falta ArmLeft/ArmRight (orden 0.4, punto 5)")
+        if fields.get("no_knight_body") != "true":
+            errors.append("Una malla del caballero sigue visible en primera persona "
+                          "(prohibido: orden 0.7 punto 2)")
         if fields.get("vm_fov_override") != "true":
-            errors.append("Los materiales de los brazos no tienen fov_override 50-65 "
-                          "(orden 0.4, punto 5)")
+            errors.append("Los materiales de los brazos no tienen fov_override 50-65")
         if fields.get("vm_z_clip") != "true":
             errors.append("Los materiales de los brazos no tienen z_clip_scale activo")
         if fields.get("no_depth_test_off") != "true":
             errors.append("Un material del viewmodel usa no_depth_test (prohibido)")
+        if fields.get("vm_calibrated") != "true":
+            errors.append("La autocalibracion del viewmodel no se ejecuto (manos)")
         if fields.get("swim_audio") != "true":
             errors.append("Falta el AudioStreamPlayer de nado (SwimPlayer con stream)")
         if fields.get("ocean") != "true":
-            errors.append("Falta el nodo Ocean (orden 0.4, punto 2)")
+            errors.append("Falta el nodo Ocean")
+        if fields.get("far_mesh") != "true":
+            errors.append("Falta TerrainFarMesh (malla lejana global, orden 0.7 punto 4)")
         border_walls = int(fields.get("border_walls", "0"))
         if border_walls != 4:
             errors.append(f"border_walls={border_walls} != 4 (muros invisibles del mapa)")
         if fields.get("grass_built") != "true":
-            errors.append("El pasto 3D (GrassField) no se construyo (orden 0.4, punto 4)")
+            errors.append("El pasto 3D (GrassField) no se construyo")
         if fields.get("collision_manager") != "true":
             errors.append("Falta el CollisionManager de colisiones de proximidad")
         props = int(fields.get("props", "0"))
@@ -89,15 +117,18 @@ def main() -> None:
         if fields.get("walk_audio") != "true" or fields.get("run_audio") != "true":
             errors.append("Faltan los AudioStreamPlayer de pasos con stream asignado")
         if fields.get("mem_real") != "true":
-            errors.append("El HUD no usa memoria real (OS.get_static_memory_usage); "
-                          "MEM: 0.0 MB prohibido")
+            errors.append("El HUD no usa la cadena de memoria Android (/proc/self/status "
+                          "+ OS.get_memory_info); MEM: 0.0 MB prohibido")
+        if fields.get("credits_djmaasen") != "true":
+            errors.append("La pantalla de créditos no acredita a DJMaasen con CC-BY 4.0 "
+                          "y la URL de Sketchfab (orden 0.7 punto 2)")
     if errors:
         print("\n".join(errors), file=sys.stderr)
         sys.exit(1)
     print("PASS: Main.tscn instancia Player CharacterBody3D con camara PRIMERA")
-    print("      PERSONA como unica current, ArmsViewmodel con mallas del GLB,")
-    print("      AudioStreamPlayer de pasos, HUD con memoria real, joystick y")
-    print("      boton de salto, y colision HeightMapShape3D del terreno.")
+    print("      PERSONA (capsula 1.75 m, ojos 1.65 m), viewmodel fp_arms")
+    print("      calibrado y procedural, controles con 6 botones y ajustes,")
+    print("      HUD con memoria Android, malla lejana y colisiones reales.")
 
 
 if __name__ == "__main__":

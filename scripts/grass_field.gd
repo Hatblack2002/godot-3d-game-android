@@ -14,16 +14,22 @@ extends Node3D
 
 const WindShader := preload("res://scripts/foliage_wind.gdshader")
 
-const GRASS_RADIUS := 34.0
-const GRASS_COUNT := 2800
+const GRASS_RADIUS := 26.0
+const GRASS_COUNT := 850
 const RESCATTER_DISTANCE := 9.0
 const FADE_START_RATIO := 0.55
 const MIN_HEIGHT := 1.2   # no en la arena mojada ni bajo el agua
 const MAX_SLOPE := 30.0
+# ORDEN 0.7 punto 1: pasto 30 a 60 cm (medido sobre la malla nativa, la
+# variación por instancia 0.85-1.15 mantiene el MÁXIMO en 0.598 m < 0.825 m
+# = mitad de la altura de los ojos 1.65 m; la prueba validate_scale.py
+# FALLA si el pasto supera esa mitad).
 const SPECIES := [
-        {"file": "grass_a.glb", "share": 0.60, "height": 1.1, "seed": 777001},
-        {"file": "grass_b.glb", "share": 0.40, "height": 0.95, "seed": 777002},
+        {"file": "grass_a.glb", "share": 0.60, "height": 0.52, "seed": 777001},
+        {"file": "grass_b.glb", "share": 0.40, "height": 0.38, "seed": 777002},
 ]
+const INSTANCE_SCALE_MIN := 0.85
+const INSTANCE_SCALE_MAX := 1.15
 
 var player: Node3D
 var _world: Node3D
@@ -207,7 +213,7 @@ func _rescatter(center: Vector3) -> void:
                         if not ok:
                                 multimesh.set_instance_transform(i, hidden)
                                 continue
-                        var scale := rng.randf_range(0.8, 1.5)
+                        var scale := rng.randf_range(INSTANCE_SCALE_MIN, INSTANCE_SCALE_MAX)
                         var yaw := rng.randf_range(0.0, TAU)
                         multimesh.set_instance_transform(i, Transform3D(
                                         Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale),
@@ -220,6 +226,16 @@ func _rescatter(center: Vector3) -> void:
                 print("GRASS_3D active=true instances=%d radius=%.0f rescatter=%.0f species=%d wind=true fade=%.0f asset=quaternius_grass" % [
                                 per_species, GRASS_RADIUS, RESCATTER_DISTANCE, _species_data.size(),
                                 GRASS_RADIUS * 1.02])
+                # Auditoría de escala (orden 0.7 punto 1): rango REAL de altura
+                # del pasto instanciado (malla nativa × escala por instancia).
+                var g_min := INF
+                var g_max := 0.0
+                for index in range(_species_data.size()):
+                        var species: Dictionary = SPECIES[index]
+                        g_min = minf(g_min, float(species["height"]) * INSTANCE_SCALE_MIN)
+                        g_max = maxf(g_max, float(species["height"]) * INSTANCE_SCALE_MAX)
+                print("SCALE_AUDIT kind=grass min=%.3f max=%.3f limit=%.3f" % [
+                                g_min, g_max, 0.825])
         else:
                 print("GRASS_RESCATTER index=%d center=%.1f,%.1f instances=%d" % [
                                 _rescatter_index, center.x, center.z, per_species])

@@ -1,18 +1,22 @@
 extends SceneTree
-# Sonda headless de la escena principal (orden tecnica 0.4 + COMPLETA):
+# Sonda headless de la escena principal (ORDEN 0.7):
 # instancia Main.tscn y comprueba:
-# - Player (CharacterBody3D) con su camara PRIMERA PERSONA como UNICA current.
-# - La camara aerea diagnostica NO es current al iniciar.
-# - ViewModel de SOLO BRAZOS: Knight_ArmLeft/Knight_ArmRight visibles; cuerpo,
-#   cabeza, casco, piernas y capa ocultos (orden 0.4 punto 5).
-# - Materiales de los brazos con fov_override (50-65) y z_clip_scale activos,
-#   y con no_depth_test DESACTIVADO.
+# - Player (CharacterBody3D) con su camara PRIMERA PERSONA como UNICA current;
+#   cápsula 1.75 m y ojos 1.65 m (orden 0.7 punto 1).
+# - ViewModel = fp_arms.glb (solo brazos y manos, 60 huesos, SIN AnimationPlayer:
+#   las animaciones son PROCEDURALES por codigo; orden 0.7 punto 2); materiales
+#   con fov_override (50-65) y z_clip_scale, no_depth_test DESACTIVADO;
+#   autocalibracion de manos ejecutada.
+# - RayCast de interaccion (botón USAR) y crouch (agacharse).
 # - AudioStreamPlayer de pasos (Walk/Run) y de nado (Swim) con stream.
-# - AnimationPlayer con clips idle/walk/run del GLB.
-# - HUD (DebugScreen) con memoria REAL; joystick y boton de salto.
-# - Mundo orden 0.4: HeightMapShape3D, océano con shader, 4 muros invisibles,
-#   suelo mundial anti-caida, GrassField construido y CollisionManager con
-#   registro de props (arboles/rocas) para colisiones de proximidad.
+# - HUD con cadena de MEMORIA que funciona en Android exportado
+#   (/proc/self/status VmRSS -> OS.get_memory_info -> monitor).
+# - Controles: TouchControls con 6 botones (saltar/correr/agacharse/usar/
+#   ajustes/créditos), panel de ajustes con slider de sensibilidad y panel de
+#   créditos con la atribución CC-BY 4.0 de DJMaasen (punto 2).
+# - Mundo: HeightMapShape3D, océano con shader propio (espuma orilla 0.9 m),
+#   4 muros invisibles, suelo anti-caida, malla lejana global, GrassField,
+#   CollisionManager con registro de props.
 # Imprime SCENE_PROBE y termina 0 (ok) o 2 (fallo).
 
 func _initialize() -> void:
@@ -30,58 +34,57 @@ func _probe() -> void:
         await process_frame
     var player := _find_node(world, func(n: Node) -> bool: return n is CharacterBody3D)
     var cameras := _count_nodes(world, func(n: Node) -> bool: return n is Camera3D)
-    var joystick := _find_node(world, func(n: Node) -> bool: return n.name == "VirtualJoystick")
-    var jump_button := _find_node(world, func(n: Node) -> bool: return n.name == "JumpButton")
-    var touch_controls := _find_node(world, func(n: Node) -> bool: return n.name == "TouchControls")
-    var anim_player := _find_node(world, func(n: Node) -> bool: return n is AnimationPlayer)
+    var touch_controls := _find_node(world, func(n: Node) -> bool:
+        return n is CanvasLayer and n.name == "TouchControls")
     var heightmap := _find_node(world, func(n: Node) -> bool: return n is CollisionShape3D and (n as CollisionShape3D).shape is HeightMapShape3D)
     var hud := world.get_node_or_null("HUD/DebugScreen")
 
     var active := root.get_camera_3d()
     var player_camera: Camera3D = null
+    var capsule_height := 0.0
+    var eye_height := 0.0
     if player != null:
         player_camera = player.get_node_or_null("CameraRig/Pitch/Camera3D") as Camera3D
+        var shape := player.get_node_or_null("CollisionShape3D") as CollisionShape3D
+        if shape != null and shape.shape is CapsuleShape3D:
+            capsule_height = (shape.shape as CapsuleShape3D).height
+        var rig := player.get_node_or_null("CameraRig") as Node3D
+        if rig != null:
+            eye_height = rig.position.y
     var fp_camera := active != null and active == player_camera
     var aerial := world.get_node_or_null("DiagnosticAerial") as Camera3D
     var aerial_not_current := aerial == null or not aerial.current
 
-    # ViewModel de SOLO brazos (orden 0.4 punto 5) con materiales de viewmodel.
+    # ViewModel fp_arms (orden 0.7 punto 2): SOLO brazos, rig de 60 huesos,
+    # materiales de viewmodel y autocalibracion.
     var arms_viewmodel := false
     var arms_mesh := false
-    var arms_only_visible := false
+    var arms_bones := 0
+    var no_knight_body := true
     var vm_fov_override := false
     var vm_z_clip := false
     var no_depth_test_off := false
-    var swim_audio := false
+    var vm_calibrated := false
+    var interact_ray := false
+    var procedural_anim := false
+    var crouch_ready := false
+    var force_run_ready := false
     if player != null:
         var vm := player.get_node_or_null("CameraRig/Pitch/ViewModel")
         arms_viewmodel = vm != null
+        var skeleton := _find_skeleton(vm) if vm != null else null
+        if skeleton != null:
+            arms_bones = skeleton.get_bone_count()
         if vm != null:
-            var visible_meshes: Array[MeshInstance3D] = []
-            var visible_names: Array[String] = []
-            var hidden_body_part := false
-            for mesh in _collect_meshes(vm):
-                var mesh_name := String(mesh.name)
-                if mesh.visible:
-                    visible_meshes.append(mesh)
-                    visible_names.append(mesh_name)
-                for part in ["Knight_Head", "Knight_Helmet", "Knight_Cape",
-                        "Knight_Body", "Knight_LegLeft", "Knight_LegRight"]:
-                    if mesh_name.begins_with(part) and mesh.visible:
-                        hidden_body_part = true
-            var has_left := false
-            var has_right := false
-            for mesh_name in visible_names:
-                if mesh_name.begins_with("Knight_ArmLeft"):
-                    has_left = true
-                if mesh_name.begins_with("Knight_ArmRight"):
-                    has_right = true
+            var visible_meshes := _collect_meshes(vm)
             arms_mesh = visible_meshes.size() > 0
-            arms_only_visible = has_left and has_right and not hidden_body_part
-            # Materiales de viewmodel: fov_override + z_clip_scale + sin
-            # no_depth_test (orden 0.4 punto 5).
-            var checked := 0
-            for mesh in visible_meshes:
+        # El caballero PROHIBIDO en primera persona: ninguna malla Knight*.
+        for mesh in _collect_meshes(player):
+            if String(mesh.name).begins_with("Knight") and mesh.visible:
+                no_knight_body = false
+        var checked := 0
+        if vm != null:
+            for mesh in _collect_meshes(vm):
                 if mesh.mesh == null:
                     continue
                 for surface in range(mesh.mesh.get_surface_count()):
@@ -98,22 +101,66 @@ func _probe() -> void:
                             vm_z_clip = true
                         if not base.no_depth_test:
                             no_depth_test_off = true
-            if checked == 0:
-                vm_fov_override = false
-                vm_z_clip = false
-                no_depth_test_off = false
+        if checked == 0:
+            vm_fov_override = false
+            vm_z_clip = false
+            no_depth_test_off = false
+        vm_calibrated = bool(player.get("_calibrated"))
+        var bone_rest: Dictionary = player.get("_bone_rest") if player.get("_bone_rest") != null else {}
+        procedural_anim = bone_rest.size() >= 9
+        crouch_ready = player.get("crouching") != null and player.get("eye_height_crouch") != null
+        force_run_ready = player.get("force_run") != null
+        interact_ray = player.get_node_or_null("CameraRig/Pitch/InteractRay") != null
+
+    var swim_audio := false
+    var walk_audio := false
+    var run_audio := false
+    if player != null:
         var swim_player := player.get_node_or_null("SwimPlayer") as AudioStreamPlayer
         swim_audio = swim_player != null and swim_player.stream != null
+        var walk_player := player.get_node_or_null("WalkStepPlayer") as AudioStreamPlayer
+        var run_player := player.get_node_or_null("RunStepPlayer") as AudioStreamPlayer
+        walk_audio = walk_player != null and walk_player.stream != null
+        run_audio = run_player != null and run_player.stream != null
 
-    # Mundo orden 0.4: océano, muros, pasto y colisiones de proximidad.
+    # Controles (orden 0.7 punto 6): 6 botones + paneles + slider + créditos.
+    var button_count := 0
+    var has_settings := false
+    var has_credits := false
+    var has_slider := false
+    var credits_name_djmaasen := false
+    var joystick_floating := false
+    var dead_zone := 0.0
+    if touch_controls != null:
+        var buttons: Array = touch_controls.get("_buttons")
+        button_count = buttons.size()
+        has_settings = touch_controls.get("_settings_panel") != null
+        has_credits = touch_controls.get("_credits_panel") != null
+        dead_zone = float(touch_controls.get("joystick_dead_zone"))
+        joystick_floating = dead_zone > 0.05
+        var slider = touch_controls.get("_sensitivity_slider")
+        has_slider = slider != null
+        var source := FileAccess.get_file_as_string("res://scripts/touch_controls.gd")
+        credits_name_djmaasen = source.contains("DJMaasen") \
+                and source.contains("CC-BY 4.0") \
+                and source.contains("06ee1407117d4e5ab343becb4ee44bb6")
+
+    # HUD con cadena de memoria Android (orden 0.7 punto 5).
+    var mem_real := false
+    if FileAccess.file_exists("res://scripts/debug_screen.gd"):
+        var hud_source := FileAccess.get_file_as_string("res://scripts/debug_screen.gd")
+        mem_real = hud_source.contains("/proc/self/status") \
+                and hud_source.contains("OS.get_memory_info()") \
+                and hud_source.contains("_memory_mb")
+
+    # Mundo: océano, muros, pasto, colisiones y malla lejana (punto 4).
     var ocean := world.get_node_or_null("Ocean") != null
+    var far_mesh := world.get_node_or_null("TerrainFarMesh") != null
     var border_walls := 0
     var world_floor := false
     var border_parent := world.get_node_or_null("BorderWalls")
     if border_parent != null:
         for child in border_parent.get_children():
-            # Por tipo: Godot renombra hermanos duplicados (InvisibleWall,
-            # @StaticBody3D@2...) asi que NO se filtra por nombre.
             if child is StaticBody3D:
                 border_walls += 1
     world_floor = _find_node(world, func(n: Node) -> bool:
@@ -127,79 +174,74 @@ func _probe() -> void:
         if field != null and field.get("props_registry") != null:
             props_registered = (field.get("props_registry") as Array).size()
 
-    # Orden tecnica COMPLETA punto 4: AudioStreamPlayer de pasos con stream.
-    var walk_audio := false
-    var run_audio := false
-    if player != null:
-        var walk_player := player.get_node_or_null("WalkStepPlayer") as AudioStreamPlayer
-        var run_player := player.get_node_or_null("RunStepPlayer") as AudioStreamPlayer
-        walk_audio = walk_player != null and walk_player.stream != null
-        run_audio = run_player != null and run_player.stream != null
-
-    var mem_real := false
-    if FileAccess.file_exists("res://scripts/debug_screen.gd"):
-        var hud_source := FileAccess.get_file_as_string("res://scripts/debug_screen.gd")
-        mem_real = hud_source.contains("OS.get_static_memory_usage()") \
-                and not hud_source.contains("MEMORY_STATIC")
-
-    var anims := 0
-    var anim_names: PackedStringArray = []
-    if anim_player != null:
-        anims = (anim_player as AnimationPlayer).get_animation_list().size()
-        anim_names = (anim_player as AnimationPlayer).get_animation_list()
-    var has_idle := false
-    var has_walk := false
-    var has_run := false
-    for anim_name in anim_names:
-        var lower := String(anim_name).to_lower()
-        if lower.begins_with("idle"):
-            has_idle = true
-        elif lower.begins_with("walk"):
-            has_walk = true
-        elif lower.begins_with("run") or lower.begins_with("jog"):
-            has_run = true
-
+    var capsule_ok := absf(capsule_height - 1.75) < 0.01
+    var eye_ok := absf(eye_height - 1.65) < 0.01
     var ok := player != null and fp_camera and aerial_not_current \
-            and arms_viewmodel and arms_mesh and arms_only_visible \
-            and vm_fov_override and vm_z_clip and no_depth_test_off \
+            and arms_viewmodel and arms_mesh and arms_bones >= 55 \
+            and no_knight_body and vm_fov_override and vm_z_clip \
+            and no_depth_test_off and vm_calibrated and procedural_anim \
+            and interact_ray and crouch_ready and force_run_ready \
             and walk_audio and run_audio and swim_audio \
-            and joystick != null and jump_button != null and touch_controls != null \
+            and touch_controls != null and button_count >= 6 \
+            and has_settings and has_credits and has_slider \
+            and credits_name_djmaasen and joystick_floating \
             and hud != null and mem_real \
-            and anim_player != null and anims >= 3 and heightmap != null \
-            and has_idle and has_walk and has_run \
-            and ocean and border_walls == 4 and world_floor \
+            and capsule_ok and eye_ok and heightmap != null \
+            and ocean and far_mesh and border_walls == 4 and world_floor \
             and grass_field != null and grass_built \
             and collision_manager and props_registered > 0
-    print("SCENE_PROBE player=%s cameras=%d fp_camera=%s aerial_not_current=%s arms_viewmodel=%s arms_mesh=%s arms_only_visible=%s vm_fov_override=%s vm_z_clip=%s no_depth_test_off=%s walk_audio=%s run_audio=%s swim_audio=%s hud=%s mem_real=%s joystick=%s jump=%s touch_controls=%s animplayer=%s anims=%d heightmap=%s idle=%s walk=%s run=%s ocean=%s border_walls=%d world_floor=%s grass_field=%s grass_built=%s collision_manager=%s props=%d ok=%s" % [
+    print("SCENE_PROBE player=%s cameras=%d fp_camera=%s aerial_not_current=%s arms_viewmodel=%s arms_mesh=%s arms_bones=%d no_knight_body=%s vm_fov_override=%s vm_z_clip=%s no_depth_test_off=%s vm_calibrated=%s procedural_anim=%s interact_ray=%s crouch=%s force_run=%s walk_audio=%s run_audio=%s swim_audio=%s hud=%s mem_real=%s touch_controls=%s buttons=%d settings=%s credits=%s slider=%s credits_djmaasen=%s joystick_floating=%s dead_zone=%.2f capsule_height=%.2f capsule_ok=%s eye_height=%.2f eye_ok=%s heightmap=%s ocean=%s far_mesh=%s border_walls=%d world_floor=%s grass_field=%s grass_built=%s collision_manager=%s props=%d ok=%s" % [
         "true" if player != null else "false", cameras,
         "true" if fp_camera else "false",
         "true" if aerial_not_current else "false",
         "true" if arms_viewmodel else "false",
         "true" if arms_mesh else "false",
-        "true" if arms_only_visible else "false",
+        arms_bones,
+        "true" if no_knight_body else "false",
         "true" if vm_fov_override else "false",
         "true" if vm_z_clip else "false",
         "true" if no_depth_test_off else "false",
+        "true" if vm_calibrated else "false",
+        "true" if procedural_anim else "false",
+        "true" if interact_ray else "false",
+        "true" if crouch_ready else "false",
+        "true" if force_run_ready else "false",
         "true" if walk_audio else "false",
         "true" if run_audio else "false",
         "true" if swim_audio else "false",
         "true" if hud != null else "false",
         "true" if mem_real else "false",
-        "true" if joystick != null else "false",
-        "true" if jump_button != null else "false",
         "true" if touch_controls != null else "false",
-        "true" if anim_player != null else "false", anims,
+        button_count,
+        "true" if has_settings else "false",
+        "true" if has_credits else "false",
+        "true" if has_slider else "false",
+        "true" if credits_name_djmaasen else "false",
+        "true" if joystick_floating else "false",
+        dead_zone,
+        capsule_height,
+        "true" if capsule_ok else "false",
+        eye_height,
+        "true" if eye_ok else "false",
         "true" if heightmap != null else "false",
-        "true" if has_idle else "false",
-        "true" if has_walk else "false",
-        "true" if has_run else "false",
-        "true" if ocean else "false", border_walls,
+        "true" if ocean else "false",
+        "true" if far_mesh else "false",
+        border_walls,
         "true" if world_floor else "false",
         "true" if grass_field != null else "false",
         "true" if grass_built else "false",
         "true" if collision_manager else "false", props_registered,
         "true" if ok else "false"])
     quit(0 if ok else 2)
+
+func _find_skeleton(node: Node) -> Skeleton3D:
+    if node is Skeleton3D:
+        return node
+    for child in node.get_children():
+        var found := _find_skeleton(child)
+        if found != null:
+            return found
+    return null
 
 func _collect_meshes(node: Node) -> Array[MeshInstance3D]:
     var found: Array[MeshInstance3D] = []

@@ -26,6 +26,9 @@ const CHUNK_SIZE := WORLD_SIZE / float(CHUNKS_PER_SIDE)  # 100 m por chunk
 const LOD_QUADS := [48, 24, 12]
 const LOD_DISTANCE_NEAR := 170.0
 const LOD_DISTANCE_MID := 430.0
+const FAR_CHUNK_HIDE := 460.0   # más lejos: UNA malla tosca global (1 draw call)
+const FAR_MESH_QUADS := 36      # 36x36 = 2592 tris para todo el mapa lejano
+const FAR_MESH_DROPOFF := 0.8   # 0.8 m abajo: los chunks cercanos la ocultan
 const OCEAN_SIZE := 4200.0
 const BORDER_AT := 560.0     # muro invisible a 560 m del centro
 const FLOOR_Y := -18.0       # plano mundial bajo el oceano (anti-caida)
@@ -49,6 +52,7 @@ var _min_height := INF
 var _max_height := -INF
 var _chunk_nodes: Dictionary = {}   # Vector2i -> MeshInstance3D
 var _chunk_lods: Dictionary = {}    # Vector2i -> Array[ArrayMesh]
+var _far_mesh: MeshInstance3D
 var _lod_timer := 0.0
 var _lod_log := ""
 var spawn_position := Vector3.ZERO  # lo lee vegetation_field (zona libre)
@@ -203,6 +207,85 @@ func find_flat_spot(max_radius := 220.0) -> Vector3:
         return best
 
 
+func grass_weight(x: float, z: float, h: float, slope: float) -> float:
+        # Replica DETERMINISTA de los pesos del splat (sin texturas): sirve para
+        # elegir el spawn en un prado real de hierba y para auditoría (orden 0.7
+        # punto 7). macro_noise se aproxima a 0.5 (neutro).
+        var alt := clampf((h - _min_height) / maxf(_max_height - _min_height, 0.001), 0.0, 1.0)
+        var sl := clampf(1.0 - cos(deg_to_rad(slope)), 0.0, 1.0)
+        var meadow := smoothstep(0.30, 0.45, alt) * (1.0 - smoothstep(0.55, 0.75, alt)) \
+                        * (1.0 - smoothstep(0.10, 0.18, sl))
+        var patch := 0.5 + 0.5 * sin(x * 0.62 + sin(z * 0.85) * 1.9) \
+                        * sin(z * 0.53 + sin(x * 0.71) * 1.6)
+        var soil_core := smoothstep(0.45, 0.68, patch)
+        var rock_w := smoothstep(0.30, 0.58, sl + (alt - 0.55) * 0.55)
+        var soil_w := smoothstep(0.42, 0.72, 0.40 + (1.0 - alt) * 0.45 - sl * 0.8)
+        soil_w *= (1.0 - meadow * 0.9)
+        soil_w = maxf(soil_w, soil_core * (1.0 - smoothstep(0.20, 0.32, sl)) * 0.94)
+        soil_w *= (1.0 - rock_w)
+        var beach := (1.0 - smoothstep(1.0, 2.6, h)) * 0.92
+        soil_w = maxf(soil_w, beach)
+        return clampf(1.0 - rock_w - soil_w, 0.0, 1.0)
+
+
+func _water_distance(x: float, z: float) -> float:
+        # Distancia mínima a agua (altura < -0.3) barriendo 12 direcciones.
+        var best := INF
+        for i in range(12):
+                var angle := TAU * float(i) / 12.0
+                var dir := Vector2(cos(angle), sin(angle))
+                for step in range(90):
+                        var sample := Vector2(x, z) + dir * (float(step) + 1.0) * 2.0
+                        if absf(sample.x) > HALF_WORLD or absf(sample.y) > HALF_WORLD:
+                                continue
+                        if height_at(sample.x, sample.y) < -0.3:
+                                best = minf(best, (float(step) + 1.0) * 2.0)
+                                break
+        return best
+
+
+func find_spawn() -> Vector3:
+        # ORDEN 0.7 punto 7: el spawn DEJA de ser un descampado marrón. Se elige
+        # un PRADO: llano (< 2.5 grados), dentro de la banda de hierba (peso de
+        # hierba replicado del splat), cerca de agua y de la playa, y en la banda
+        # de altura donde viven los pinos (2.8+ m) para que haya árboles alrededor.
+        var best := Vector3.ZERO
+        var best_score := -INF
+        var best_report := ""
+        for attempt in range(600):
+                var angle := float(attempt) * 2.39996
+                var radius := 60.0 + 300.0 * sqrt(float(attempt) / 600.0)
+                var x := cos(angle) * radius
+                var z := sin(angle) * radius
+                var h := height_at(x, z)
+                if h < 2.8 or h > 14.0:
+                        continue
+                var slope := slope_angle_deg(x, z)
+                if slope > 2.5:
+                        continue
+                var gw := grass_weight(x, z, h, slope)
+                if gw < 0.55:
+                        continue
+                var water_d := _water_distance(x, z)
+                if water_d > 190.0:
+                        continue
+                # Puntuación: más hierba, más cerca del agua (no pegado), llano.
+                var score := gw * 3.0 \
+                                + (1.0 - absf(water_d - 110.0) / 190.0) * 2.0 \
+                                + (2.5 - slope) * 0.4
+                if score > best_score:
+                        best_score = score
+                        best = Vector3(x, h, z)
+                        best_report = "grass=%.2f water=%.0fm slope=%.2f" % [gw, water_d, slope]
+        if best_score == -INF:
+                var fallback := find_flat_spot(300.0)
+                print("SPAWN_AUDIT mode=fallback_flat grass=%s" % "n/a")
+                return fallback
+        print("SPAWN_AUDIT mode=prado %s position=%.1f,%.1f,%.1f" % [
+                        best_report, best.x, best.y, best.z])
+        return best
+
+
 func shore_point() -> Dictionary:
         # Punto de playa en +X: donde el terreno cruza el nivel del mar.
         for i in range(460):
@@ -267,7 +350,8 @@ func _create_terrain() -> void:
         collision_shape.scale = Vector3(cell, cell, cell)
         collider.add_child(collision_shape)
         add_child(collider)
-        print("TERRAIN_MESH size=%.0fx%.0f chunks=%d chunk=%.0fm lod=%s collision=%dx%d heights=[%.1f, %.1f] lod0_tris=%d" % [
+        _create_far_mesh(material)
+        print("TERRAIN_MESH size=%.0fx%.0f chunks=%d chunk=%.0fm lod=%s collision=%dx%d heights=[%.1f, %.1f] lod0_tris=%d far_mesh=1" % [
                         WORLD_SIZE, WORLD_SIZE, CHUNKS_PER_SIDE * CHUNKS_PER_SIDE, CHUNK_SIZE,
                         "%d/%d/%d" % [LOD_QUADS[0], LOD_QUADS[1], LOD_QUADS[2]],
                         grid_side, grid_side, _min_height, _max_height, tri_total])
@@ -309,6 +393,52 @@ func _build_chunk_mesh(origin: Vector3, quads: int) -> ArrayMesh:
         var mesh := ArrayMesh.new()
         mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
         return mesh
+
+
+func _create_far_mesh(material: ShaderMaterial) -> void:
+        # ORDEN 0.7 punto 4: UNA malla tosca para TODO el mapa (36x36 quads =
+        # 2592 tris, 1 draw call) que sustituye los chunks mas alla de 460 m.
+        # 0.8 m por debajo: los chunks cercanos siempre la ocultan (sin z-fight).
+        var side := FAR_MESH_QUADS + 1
+        var step := WORLD_SIZE / float(FAR_MESH_QUADS)
+        var vertices := PackedVector3Array()
+        var normals := PackedVector3Array()
+        var indices := PackedInt32Array()
+        vertices.resize(side * side)
+        normals.resize(side * side)
+        for z in range(side):
+                for x in range(side):
+                        var px := -HALF + float(x) * step
+                        var pz := -HALF + float(z) * step
+                        var index := z * side + x
+                        vertices[index] = Vector3(px, height_at(px, pz) - FAR_MESH_DROPOFF, pz)
+                        var d := step * 0.75
+                        var dx := (height_at(px + d, pz) - height_at(px - d, pz)) / (2.0 * d)
+                        var dz := (height_at(px, pz + d) - height_at(px, pz - d)) / (2.0 * d)
+                        normals[index] = Vector3(-dx, 1.0, -dz).normalized()
+        for z in range(FAR_MESH_QUADS):
+                for x in range(FAR_MESH_QUADS):
+                        var i00 := z * side + x
+                        var i10 := i00 + 1
+                        var i01 := i00 + side
+                        var i11 := i01 + 1
+                        indices.append_array(PackedInt32Array([i00, i10, i01, i10, i11, i01]))
+        var arrays := []
+        arrays.resize(Mesh.ARRAY_MAX)
+        arrays[Mesh.ARRAY_VERTEX] = vertices
+        arrays[Mesh.ARRAY_NORMAL] = normals
+        arrays[Mesh.ARRAY_INDEX] = indices
+        var mesh := ArrayMesh.new()
+        mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+        _far_mesh = MeshInstance3D.new()
+        _far_mesh.name = "TerrainFarMesh"
+        _far_mesh.mesh = mesh
+        _far_mesh.material_override = material
+        _far_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(_far_mesh)
+        print("TERRAIN_FAR_MESH quads=%d tris=%d dropoff=%.1f hide_chunks_at=%.0f" % [
+                        FAR_MESH_QUADS, FAR_MESH_QUADS * FAR_MESH_QUADS * 2,
+                        FAR_MESH_DROPOFF, FAR_CHUNK_HIDE])
 
 
 func _create_splat_material() -> ShaderMaterial:
@@ -359,7 +489,9 @@ func _create_ocean() -> void:
         var material := ShaderMaterial.new()
         material.shader = WaterShader
         material.set_shader_parameter("foam_noise", _load_map("Ground037", "Color"))
-        material.set_shader_parameter("sky_reflect", Color(0.64, 0.72, 0.80))
+        # ORDEN 0.7 punto 3: reflejo MODERADO y oscuro (antes 0.64,0.72,0.80 =
+        # gris claro del horizonte: era parte del agua blanca).
+        material.set_shader_parameter("sky_reflect", Color(0.28, 0.42, 0.55))
         ocean.material_override = material
         ocean.position = Vector3(0.0, SEA_LEVEL, 0.0)
         add_child(ocean)
@@ -423,12 +555,15 @@ func _place_player() -> void:
         if player == null:
                 push_error("Player node missing in Main scene")
                 return
-        var spot := find_flat_spot()
+        # ORDEN 0.7 punto 7: spawn en un PRADO con hierba, árboles y agua cerca
+        # (ya no en el descampado marrón plano).
+        var spot := find_spawn()
         var spawn := Vector3(spot.x, spot.y + 1.0, spot.z)
         spawn_position = spawn
         if player is Node3D:
                 (player as Node3D).global_position = spawn
-        print("PLAYER_SPAWN position=%.1f,%.1f,%.1f flat=true" % [spawn.x, spawn.y, spawn.z])
+        var audit := "capsule=1.75 eye=1.65"
+        print("PLAYER_SPAWN position=%.1f,%.1f,%.1f %s" % [spawn.x, spawn.y, spawn.z, audit])
 
 
 func _create_grass() -> void:
@@ -441,7 +576,8 @@ func _create_grass() -> void:
 
 func _physics_process(delta: float) -> void:
         # LOD de chunks por distancia al jugador (streaming: la malla lejana baja
-        # de detalle; el colisionador heightmap es global y unico).
+        # de detalle; los chunks MUY lejanos se ocultan y los sustituye la malla
+        # tosca global de 1 draw call). El colisionador heightmap es global.
         _lod_timer += delta
         if _lod_timer < 0.5:
                 return
@@ -453,10 +589,19 @@ func _physics_process(delta: float) -> void:
         var near_count := 0
         var mid_count := 0
         var far_count := 0
+        var hidden_count := 0
         for key in _chunk_nodes.keys():
                 var center := Vector3(float(key.x) * CHUNK_SIZE - HALF + CHUNK_SIZE * 0.5, 0.0,
                                 float(key.y) * CHUNK_SIZE - HALF + CHUNK_SIZE * 0.5)
                 var distance := Vector2(center.x - p.x, center.z - p.z).length()
+                var chunk: MeshInstance3D = _chunk_nodes[key]
+                if distance > FAR_CHUNK_HIDE:
+                        # ORDEN 0.7 punto 4: la malla global cubre el mapa lejano.
+                        chunk.visible = false
+                        hidden_count += 1
+                        far_count += 1
+                        continue
+                chunk.visible = true
                 var lod_index := 2
                 if distance < LOD_DISTANCE_NEAR:
                         lod_index = 0
@@ -466,11 +611,10 @@ func _physics_process(delta: float) -> void:
                         mid_count += 1
                 else:
                         far_count += 1
-                var chunk: MeshInstance3D = _chunk_nodes[key]
                 var lods: Array[ArrayMesh] = _chunk_lods[key]
                 if chunk.mesh != lods[lod_index]:
                         chunk.mesh = lods[lod_index]
-        var line := "TERRAIN_LOD near=%d mid=%d far=%d" % [near_count, mid_count, far_count]
+        var line := "TERRAIN_LOD near=%d mid=%d far=%d hidden_far=%d" % [near_count, mid_count, far_count, hidden_count]
         if line != _lod_log:
                 _lod_log = line
                 print(line)

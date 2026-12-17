@@ -60,15 +60,18 @@ jobs:
           python3 -c "import PIL; assert PIL.__version__ == '11.3.0', PIL.__version__"
           python3 -c "import scipy; assert scipy.__version__ == '1.14.1', scipy.__version__"
 
-      # Orden tecnica COMPLETA, punto 0: los activos reales estan VERSIONADOS en
-      # el repositorio. Sin cache de GitHub para GLB, audio ni texturas: cada
-      # build borra, re-descarga de las URLs oficiales y VERIFICA el SHA256
-      # contra ASSETS_MANIFEST.md; el build falla si no coinciden.
+      # Orden tecnica COMPLETA, punto 0 + ORDEN 0.7 punto 2: los activos reales
+      # estan VERSIONADOS en el repositorio. Sin cache de GitHub para GLB, audio
+      # ni texturas: cada build borra, re-descarga de las URLs oficiales y
+      # VERIFICA el SHA256 contra ASSETS_MANIFEST.md; el build falla si no
+      # coinciden. fp_arms.glb se regenera con gltf-transform FIJADO (el
+      # original de Sketchfab exige sesion: espejo + SHA doble en el manifiesto).
       - name: Verify versioned game assets match the manifest (fresh download, no cache)
         run: |
-          rm -rf assets/vegetation assets/character assets/audio
+          rm -rf assets/vegetation assets/arms assets/audio
           python3 scripts/download_ambientcg.py
           python3 tools/download_vegetation.py
+          python3 tools/download_arms.py
 
       - name: Import and process project in Godot
         run: |
@@ -104,6 +107,12 @@ jobs:
         run: |
           set -o pipefail
           GODOT_BIN="./Godot_v4.8-stable_linux.x86_64" python3 tests/validate_scene.py 2>&1 | tee scene-probe.log
+
+      # ORDEN 0.7 punto 1: auditoría de escala MEDIDA (tabla de alturas sobre
+      # las mallas nativas; FALLA si el pasto supera la mitad de los ojos).
+      - name: Validate scale table (orden 0.7 punto 1)
+        run: |
+          python3 tests/validate_scale.py
 
       - name: Headless movement test (input simulado, > 2 m y on_floor)
         shell: bash
@@ -145,23 +154,27 @@ jobs:
             echo "Godot reported script errors while capturing the main scene."
             exit 1
           fi
-          # Orden tecnica COMPLETA, punto 5-6 + orden 0.4: principal.png es
-          # PRIMERA PERSONA con los DOS brazos al correr en terreno llano; la
-          # aerea solo es diagnostico; ocean-swim exige el estado NADAR.
+          # ORDEN 0.7: principal.png es PRIMERA PERSONA con los DOS brazos
+          # (fp_arms) al correr en terreno llano; spawn.png es el PRADO nuevo
+          # (punto 7); water-shore.png la ORILLA (punto 3); la aerea solo es
+          # diagnostico; ocean-swim exige el estado NADAR.
           test -s artifacts/principal.png
           test -s artifacts/move-seq-1.png
           test -s artifacts/move-seq-2.png
           test -s artifacts/ocean-swim.png
+          test -s artifacts/water-shore.png
+          test -s artifacts/spawn.png
           test -s artifacts/map-overview.png
           test -s artifacts/diagnostic-aerial.png
           SAVED=$(grep -c "SCREENSHOT_SAVED" capture.log || true)
-          if [ "$SAVED" -lt 10 ]; then
-            echo "Capturas guardadas: $SAVED (se exigen 10)"
+          if [ "$SAVED" -lt 12 ]; then
+            echo "Capturas guardadas: $SAVED (se exigen 12)"
             exit 1
           fi
           grep -q "FP_CAPTURE .*is_player_camera=true" capture.log
+          grep -q "VM_CAPTURE calibrated=true" capture.log
           if ! grep -qE "ARMS_FRUSTUM left=true right=true" capture.log; then
-            echo "ARMS_FRUSTUM sin LOS DOS brazos en el frustum (orden 0.4 punto 5)"
+            echo "ARMS_FRUSTUM sin LOS DOS brazos en el frustum (orden 0.7 punto 2)"
             exit 1
           fi
           grep -q "AUDIO_STEP=run" capture.log
@@ -173,6 +186,10 @@ jobs:
           grep -q "BORDER_WALL walls=4" capture.log
           grep -q "OCEAN active=true" capture.log
           grep -q "TERRAIN_MESH size=1000x1000" capture.log
+          grep -q "TERRAIN_FAR_MESH" capture.log
+          grep -q "PERF fps=" capture.log
+          grep -q "IMPOSTOR baked=2" capture.log
+          grep -q "SPAWN_AUDIT" capture.log
           grep -q "SPEEDS walk=3.0 run=6.5" capture.log
           python3 - <<'PY'
           from PIL import Image, ImageStat

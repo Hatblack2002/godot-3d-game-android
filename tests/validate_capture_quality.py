@@ -41,10 +41,11 @@ HORIZON_TOLERANCE = 60.0
 BAND_ROW_STD_LIMIT = 5.1
 BAND_MIN_ROWS = 40
 
-ARMS_PIXEL_MIN = 1.5    # % de armadura en CADA esquina inferior (dos brazos)
-CENTER_ARMOR_MAX = 6.0  # % de armadura en el centro: la cupula del torso PROHIBIDA
+ARMS_PIXEL_MIN = 1.5    # % de viewmodel en CADA costado inferior (dos brazos)
+CENTER_ARMOR_MAX = 6.0  # % de brazo en el centro: el centro de la pantalla LIBRE
 MOVE_SEQ_MIN_DIST = 1.5
 WATER_PIXEL_MIN = 30.0  # % de agua/cielo azulado en ocean-swim.png
+WATER_WHITE_MAX = 5.0   # ORDEN 0.7 punto 3: < 5% de blanco PURO en zonas de agua
 
 
 def _armor_pixels(image: Image.Image, region: tuple[float, float, float, float]) -> float:
@@ -89,29 +90,73 @@ def _sky_like(pixel: tuple[int, int, int]) -> bool:
     return (b - g) > 6 and (b - r) > 14
 
 
-def _viewmodel_pixels(image: Image.Image) -> float:
-    """% de la franja inferior-centro OCUPADA POR EL VIEWMODEL (no terreno).
+def _viewmodel_pixels_in_region(image: Image.Image,
+                region: tuple[float, float, float, float]) -> float:
+    """% de la region OCUPADA POR EL VIEWMODEL (brazos, cualquier textura PBR).
 
-    Calibrado con la captura real del run 83: la armadura del Knight renderiza
-    azul-grisaceo (98,129,165) con brillos palidos-cian (208,240,240) y blancos
-    (240,240,240) — ninguno es verde dominante ni marron calido. El terreno
-    (hierba g >> r; tierra r >= g >= b calida) se excluye; lo restante
-    (viewmodel + eventual cielo de la franja) cuenta como presencia del
-    viewmodel. La verificacion ESTRUCTURAL del viewmodel vive en ARMS_FRUSTUM
-    (huesos del esqueleto dentro del frustum, en capture.log)."""
+    El clasificador es GENERICO (el Knight del 107 era azul-gris; fp_arms de
+    DJMaasen trae sus texturas PBR propias): un pixel es "terreno/cielo" si es
+    verde dominante (hierba), marron calido (tierra/arena) o cielo azul; lo
+    RESTANTE en la franja inferior es viewmodel. La verificacion ESTRUCTURAL
+    vive en ARMS_FRUSTUM (huesos del esqueleto en el frustum, capture.log)."""
     rgb = image.convert("RGB")
     w, h = rgb.size
-    x0, x1 = int(w * 0.30), int(w * 0.70)
-    y0, y1 = int(h * 0.58), h
-    strip = rgb.crop((x0, y0, x1, y1)).resize((220, 120))
+    x0, y0, x1, y1 = region
+    strip = rgb.crop((int(w * x0), int(h * y0), int(w * x1), int(h * y1))).resize((220, 120))
     pixels = list(strip.getdata())
     count = 0
     for r, g, b in pixels:
         green_dominant = g >= r + 12 and g >= b + 26
         warm_brown = r >= g and g >= b and (r - b) >= 12
-        if not (green_dominant or warm_brown):
+        sky_like = (b - g) > 6 and (b - r) > 14
+        if not (green_dominant or warm_brown or sky_like):
             count += 1
     return 100.0 * count / max(1, len(pixels))
+
+
+def _viewmodel_pixels(image: Image.Image) -> float:
+    """% de la franja inferior-centro OCUPADA POR EL VIEWMODEL (no terreno)."""
+    return _viewmodel_pixels_in_region(image, (0.30, 0.58, 0.70, 1.0))
+
+
+def _white_pixels_in_water(image: Image.Image) -> float:
+    """ORDEN 0.7 punto 3: % de pixeles BLANCOS PUROS (r,g,b >= 245) en la
+    REGION DE AGUA de ocean-swim.png (debajo del horizonte, sin HUD ni
+    botones: se excluyen las esquinas de interfaz)."""
+    rgb = image.convert("RGB")
+    w, h = rgb.size
+    small = rgb.resize((160, 90))
+    sp = small.load()
+    horizon_row = None
+    for y in range(90):
+        sky_count = sum(1 for x in range(160)
+                        if (sp[x, y][2] - sp[x, y][1]) > 6 and (sp[x, y][2] - sp[x, y][0]) > 14)
+        if sky_count < 80:
+            horizon_row = y / 90.0
+            break
+    y_start = max(0.20, (horizon_row + 0.02) if horizon_row is not None else 0.45)
+    crop = rgb.crop((0, int(h * y_start), w, int(h * 0.92)))
+    w2, h2 = crop.size
+    sample = crop.resize((240, max(1, int(240 * h2 / max(1, w2)))))
+    pixels = list(sample.getdata())
+    # Excluir HUD esquina inferior-izquierda (joystick) e inferior-derecha
+    # (botones): 22% de cada lado.
+    total = 0
+    white = 0
+    sw, sh = sample.size
+    for y in range(sh):
+        for x in range(sw):
+            fx = x / sw
+            fy = y / sh
+            if fx < 0.24 and fy > 0.55:
+                continue  # joystick flotante
+            if fx > 0.70 and fy > 0.55:
+                continue  # SALTAR
+            total += 1
+            r, g, b = pixels[y * sw + x]
+            if r >= 245 and g >= 245 and b >= 245:
+                white += 1
+    return 100.0 * white / max(1, total)
 
 
 def _first_person_geometry(image: Image.Image) -> dict:
@@ -325,11 +370,11 @@ def main() -> None:
         if image.size != (W_FULL, H_FULL):
             failures.append(f"principal.png debe ser 1280x720, se obtuvo {image.size}")
         else:
-            # ORDEN 0.4 punto 5: DOS brazos separados en los costados inferiores
-            # y el CENTRO de la pantalla libre (sin la cupula del torso).
-            left_arm = _armor_pixels(image, (0.02, 0.50, 0.34, 1.0))
-            right_arm = _armor_pixels(image, (0.66, 0.50, 0.98, 1.0))
-            center_armor = _armor_pixels(image, (0.36, 0.28, 0.64, 0.72))
+            # ORDEN 0.7 punto 2: DOS brazos separados en los costados inferiores
+            # (clasificador generico de viewmodel) y el CENTRO libre.
+            left_arm = _viewmodel_pixels_in_region(image, (0.02, 0.50, 0.34, 1.0))
+            right_arm = _viewmodel_pixels_in_region(image, (0.66, 0.50, 0.98, 1.0))
+            center_armor = _viewmodel_pixels_in_region(image, (0.36, 0.28, 0.64, 0.72))
             print(f"ARMS_CORNERS left={left_arm:.1f}% right={right_arm:.1f}% "
                   f"center_armor={center_armor:.1f}%")
             if left_arm < ARMS_PIXEL_MIN:
@@ -376,8 +421,8 @@ def main() -> None:
         if not path.is_file():
             failures.append(f"Falta {path} (secuencia de movimiento en primera persona)")
     if move1.is_file() and move2.is_file():
-        arms1 = _armor_pixels(Image.open(move1), (0.02, 0.50, 0.98, 1.0))
-        arms2 = _armor_pixels(Image.open(move2), (0.02, 0.50, 0.98, 1.0))
+        arms1 = _viewmodel_pixels_in_region(Image.open(move1), (0.02, 0.50, 0.98, 1.0))
+        arms2 = _viewmodel_pixels_in_region(Image.open(move2), (0.02, 0.50, 0.98, 1.0))
         strip_diff = _strip_mean_abs_diff(move1, move2)
         print(f"MOVE_SEQ_ARMS move1={arms1:.1f}% move2={arms2:.1f}% "
               f"strip_diff={strip_diff:.2f}")
@@ -404,6 +449,13 @@ def main() -> None:
             failures.append(
                 f"ocean-swim.png no muestra el oceano: {water:.1f}% de pixeles "
                 f"azulado-verdosos (< {WATER_PIXEL_MIN}%)")
+        # ORDEN 0.7 punto 3: el agua NO puede ser una masa blanca.
+        white = _white_pixels_in_water(Image.open(ocean_path))
+        print(f"WATER_WHITE ocean-swim={white:.1f}% (maximo {WATER_WHITE_MAX}%)")
+        if white > WATER_WHITE_MAX:
+            failures.append(
+                f"ocean-swim.png: {white:.1f}% de pixeles blancos puros en la zona "
+                f"de agua (> {WATER_WHITE_MAX}%: el agua sigue viéndose blanca)")
 
     # ------------------------------------------------------------- aerial (terreno)
     if not aerial_path.is_file():

@@ -188,13 +188,15 @@ def main() -> None:
             probe_detail = ", ".join(f"{k}={v}" for k, v in fields.items())
             probe_state = "VERDE" if fields.get("ok") == "true" else "ROJO"
     lines += [
-        "## Personaje, cámara primera persona y controles táctiles (orden técnica COMPLETA 2/3/5)",
+        "## Personaje, cámara primera persona y controles táctiles (ORDEN 0.7)",
         f"- Sonda headless de Main.tscn: {probe_state}",
         f"- {probe_detail}",
-        "- KayKit 'Knight'.glb (CC0, textura embebida, Idle/Walking_A/Running_A/Jump) como "
-        "viewmodel de brazos en PRIMERA PERSONA (cabeza/casco/arma ocultos) + player.gd "
-        "+ TouchControls (joystick, arrastre de cámara, botón SALTAR) + HUD con FPS real, "
-        "media móvil de 5 s y memoria real (OS.get_static_memory_usage).",
+        "- fp_arms.glb (Sketchfab \"FP arms\" de DJMaasen, CC-BY 4.0; 9860 tris, 60 huesos, "
+        "3 texturas PBR, SIN animaciones) como viewmodel en PRIMERA PERSONA + animaciones "
+        "PROCEDURALES por código (idle respiración/walk/run/jump/fall) + autocalibración de "
+        "manos + player.gd + TouchControls (joystick FLOTANTE con zona muerta, mirar con "
+        "sensibilidad ajustable, 6 botones, multitoque) + HUD con FPS, media móvil y memoria "
+        "Android (/proc/self/status VmRSS).",
         "",
     ]
 
@@ -242,7 +244,7 @@ def main() -> None:
         if water_match:
             collision_detail += f"; nado swim={water_match.group(1)} speed={water_match.group(2)} m/s"
     grass_match = re.search(r"GRASS_3D active=true instances=(\d+)", text)
-    grass_state = ("VERDE" if grass_match and int(grass_match.group(1)) >= 1400
+    grass_state = ("VERDE" if grass_match and int(grass_match.group(1)) >= 400
                    else "PENDIENTE")
     overview_match = re.search(r"TERRAIN_MESH size=(\S+) chunks=(\d+) chunk=(\S+)m lod=(\S+)", text)
     ocean_match = re.search(r"OCEAN active=true size=(\d+)", text)
@@ -259,8 +261,8 @@ def main() -> None:
         f"- Oceano: " + (f"superficie {ocean_match.group(1)}x{ocean_match.group(1)} con shader "
         "(water.gdshader: oleaje, fresnel, espuma por profundidad) " if ocean_match else "PENDIENTE ")
         + f"; estado NADAR con flotacion/arrastre/sonido: {'VERDE' if swim_capture else 'PENDIENTE'}",
-        f"- Pasto 3D real (GLB Quaternius con textura recortada, MultiMesh 2.800 matas, "
-        f"fade a 34 m, viento): {grass_state}",
+        f"- Pasto 3D real (GLB Quaternius con textura recortada, MultiMesh ~850 matas "
+        f"cerca del jugador, fade, viento, ALTURA 30-60 cm): {grass_state}",
         "- Mapa: 1000 x 1000 m (1 km de lado) en 100 chunks de 100 m con LOD 48/24/12 "
         "+ streaming por sectores de vegetacion; colision HeightMapShape3D global.",
         f"- Velocidades (orden 0.4 punto 6): "
@@ -368,10 +370,9 @@ def main() -> None:
     lines.append("")
 
     # Orden técnica COMPLETA: condiciones de cierre de Fase 2 (punto 7) con celdas
-    character_path = ROOT / "assets/character/character.glb"
-    character_state = "PENDIENTE"
-    if character_path.is_file():
-        character_state = "VERDE"
+    arms_asset_path = ROOT / "assets/arms/fp_arms.glb"
+    arms_asset_state = "VERDE" if (arms_asset_path.is_file()
+                                   and arms_asset_path.stat().st_size > 100000) else "PENDIENTE"
     audio_state = "VERDE" if ("AUDIO_STEP=walk" in text and "AUDIO_STEP=run" in text) else "PENDIENTE"
     workflow_text = ""
     workflow_path = ROOT / ".github/workflows/android-apk.yml"
@@ -391,8 +392,9 @@ def main() -> None:
         f"| 1 | La captura principal es PRIMERA PERSONA con los brazos visibles al correr | "
         f"{fp_state if principal_png.is_file() else 'PENDIENTE'} | "
         f"FP_CAPTURE is_player_camera, ARMS_FRUSTUM, píxeles de armadura en principal.png |",
-        f"| 2 | Personaje real descargado con textura real y animaciones incluidas (no programadas) | "
-        f"{character_state} | character.glb (KayKit Knight CC0): 6952 tris, Idle/Walking_A/Running_A/Jump |",
+        f"| 2 | Viewmodel de brazos REAL (fp_arms.glb de DJMaasen CC-BY 4.0; sin cuerpo "
+        f"del caballero) | {arms_asset_state} | "
+        f"assets/arms/fp_arms.glb: 9860 tris, 60 huesos, 3 texturas; CRÉDITOS en el HUD |",
         f"| 3 | Se escuchan pasos al caminar y correr | "
         f"{audio_state} | AUDIO_STEP=walk/run en capture.log; walk_step.ogg + run_step.ogg CC0 |",
         f"| 4 | Assets reales commiteados en assets/ y build sin cache (SHA verificado) | "
@@ -423,7 +425,8 @@ def main() -> None:
         probe_match2 = re.search(r"SCENE_PROBE (.+)", probe_path.read_text(errors="replace"))
         if probe_match2:
             probe_fields = dict(pair.split("=", 1) for pair in probe_match2.group(1).split())
-    arms_state = ("VERDE" if probe_fields.get("arms_only_visible") == "true"
+    arms_state = ("VERDE" if probe_fields.get("vm_calibrated") == "true"
+                  and probe_fields.get("no_knight_body") == "true"
                   and probe_fields.get("vm_fov_override") == "true"
                   and probe_fields.get("vm_z_clip") == "true" else "PENDIENTE")
     map_state = "VERDE" if overview_match else "PENDIENTE"
@@ -467,6 +470,54 @@ def main() -> None:
         f"FP_GEOMETRY {horizon_detail_04} en validate_capture_quality |",
         f"| 9 | Instalado en el teléfono: colisiones, nado, pasto, brazos, FPS reales "
         f">= 30 (HUD) | PENDIENTE | requiere el teléfono |",
+        "",
+    ]
+
+    # ORDEN 0.7: condiciones de cierre del Bloque A (celdas VERDE/ROJO/PENDIENTE)
+    perf_match = re.findall(r"PERF fps=(\d+) draw_calls=(\d+) primitives=(\d+) objects=(\d+)", text)
+    scale_ok = "PASS" in (ROOT / "scene-probe.log").read_text(errors="replace") if probe_path.is_file() else False
+    scale_state = "VERDE" if scale_ok else "PENDIENTE"
+    impostor_match = re.search(r"IMPOSTOR baked=(\d+) size=(\d+)", text)
+    spawn_match = re.search(r"SPAWN_AUDIT mode=(\w+) (.*) position=([\-\d.,]+)", text)
+    mem_source_match = re.search(r"MEM: ([\d.]+) MB \((\w+)\)", text)
+    water_white_state = "PENDIENTE"
+    if "WATER_WHITE ocean-swim=" in text:
+        ww = re.search(r"WATER_WHITE ocean-swim=([\d.]+)% \(maximo ([\d.]+)%\)", text)
+        water_white_state = ("VERDE" if ww and float(ww.group(1)) <= float(ww.group(2)) else "ROJO")
+    buttons_state = ("VERDE" if int(probe_fields.get("buttons", "0")) >= 6
+                     and probe_fields.get("joystick_floating") == "true"
+                     and probe_fields.get("slider") == "true" else "PENDIENTE")
+    lines += [
+        "## Cierre de ORDEN 0.7 Bloque A — correcciones (celdas VERDE/ROJO/PENDIENTE)",
+        "| # | Condición | Estado | Evidencia |",
+        "| --- | --- | --- | --- |",
+        f"| 1 | Escala auditada: jugador 1,75 m / ojos 1,65 m, pasto 30-60 cm, flores "
+        f"20-50 cm, rocas 0,4-2 m, arbustos 0,8-1,5 m, pinos 10-20 m, frondosos 6-12 m | "
+        f"{scale_state} | validate_scale.py sobre SCALE_AUDIT (mallas nativas reales); "
+        f"prueba anti-pasto-alto <= 0.825 m |",
+        f"| 2 | Brazos fp_arms.glb (DJMaasen CC-BY 4.0) con animaciones procedurales, "
+        f"brazos abajo a los lados, centro libre | {arms_state} | SCENE_PROBE vm_calibrated/"
+        f"no_knight_body/fov_override/z_clip + ARMS_CORNERS + CRÉDITOS en el HUD |",
+        f"| 3 | Agua azul-verdosa con profundidad, orillas semitransparentes, espuma fina "
+        f"solo en orilla | {water_white_state} | WATER_WHITE < 5% blancos puros; "
+        f"water.gdshader (espuma banda 0.9 m sin sesgo, fresnel 35%) |",
+        f"| 4 | Optimización con perfil real: impostores, malla lejana, pasto local, "
+        f"sombras cercanas, chunk streaming | "
+        f"{'VERDE' if impostor_match and perf_match else 'PENDIENTE'} | "
+        f"IMPOSTOR baked={impostor_match.group(1) if impostor_match else '?'}, "
+        f"PERF draws/prims en capture.log; cifras antes/después en el informe del agente |",
+        f"| 5 | MEM medible en el Android exportado | "
+        f"{'VERDE' if mem_source_match else 'PENDIENTE'} | "
+        f"cadena /proc/self/status VmRSS -> OS.get_memory_info -> monitor "
+        f"(fuente: {mem_source_match.group(2) if mem_source_match else 'sin log'}) |",
+        f"| 6 | Control: joystick flotante + zona muerta, sensibilidad ajustable, "
+        f"multitoque, 4 botones, sin toques fantasma | {buttons_state} | SCENE_PROBE "
+        f"buttons/joystick_floating/slider; estado real de multitoque requiere teléfono |",
+        f"| 7 | Spawn en prado con hierba, árboles y agua cerca | "
+        f"{'VERDE' if spawn_match and spawn_match.group(1) == 'prado' else 'PENDIENTE'} | "
+        f"SPAWN_AUDIT {spawn_match.group(2) if spawn_match else 'sin log'} + spawn.png |",
+        f"| 8 | Instalado en el teléfono (escalas, brazos, agua, FPS >= 30, control) | "
+        f"PENDIENTE | requiere el teléfono del propietario |",
         "",
     ]
 

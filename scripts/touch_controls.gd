@@ -1,124 +1,423 @@
-# Controles táctiles (orden técnica, punto 3): CanvasLayer con
-# - Joystick virtual abajo-izquierda: Control con _gui_input para
-#   InputEventScreenTouch y InputEventScreenDrag; salida Vector2 limitada a
-#   longitud 1.0 -> player.input_dir.
-# - Mitad derecha de pantalla: arrastre para rotar la cámara (yaw + pitch
-#   limitado a [-25°, 55°]).
-# - Botón de salto: llama player.jump() si is_on_floor().
-# El HUD con FPS real (Engine.get_frames_per_second + media móvil de 5 s)
-# vive en DebugScreen (Main.tscn).
+# ORDEN 0.7 punto 6 — control táctil REHECHO: joystick FLOTANTE con zona
+# muerta, mirar arrastrando con SENSIBILIDAD AJUSTABLE, multitoque real
+# (mover y mirar a la vez sin pérdida de entrada), botones de saltar, correr,
+# agacharse e interactuar, y SIN toques fantasma.
+#
+# Claves del diseño:
+# - TODO el input se procesa en _input() de la capa (NO gui_input por control):
+#   en móvil, cuando un dedo se desliza fuera de un Control, el evento de
+#   release puede no llegar a su gui_input y el joystick quedaba "pegado"
+#   (toque fantasma). Aquí cada estado va ligado a un INDEX de dedo y se
+#   limpia en pressed=false Y canceled de ese índice.
+# - El joystick FLOTANTE: la base aparece DONDE toque dentro de la mitad
+#   izquierda (por debajo de la barra superior); zona muerta del 14% del
+#   radio, rampa suave hasta el borde.
+# - Mirar: cualquier arrastre que empiece en la mitad derecha fuera de
+#   botones; sensibilidad configurable en el panel AJUSTES (persistente en
+#   user://settings.cfg).
+# - Botones propios por rectángulo (dibujados con _draw, no Button): cada
+#   uno lleva su índice de dedo; CORRER es mantener, AGACHARSE es alternar.
+# - Pantalla de CRÉDITOS con las licencias reales (fp_arms CC-BY 4.0 de
+#   DJMaasen + CC0 del resto), exigida por el punto 2.
 extends CanvasLayer
 
 var player: CharacterBody3D
-var _joystick: Control
-var _knob_center := Vector2.ZERO
-var _joy_center := Vector2.ZERO
+var look_sensitivity := 0.008
+var joystick_dead_zone := 0.14   # fracción del radio (zona muerta)
+
+var _joy_index := -1
+var _joy_center := Vector2.ZERO   # centro FLOTANTE (donde se tocó)
 var _joy_radius := 62.0
 var _joy_value := Vector2.ZERO
-var _look_touch_index := -1
+var _joy_knob := Vector2.ZERO
+var _joy_active := false
+
+var _look_index := -1
 var _look_last := Vector2.ZERO
-var _joy_touch_index := -1
+
+var _settings_panel: PanelContainer
+var _credits_panel: PanelContainer
+var _sensitivity_slider: HSlider
+var _sensitivity_value_label: Label
+
+# Botones rectangulares propios: id, rect global, estado.
+var _buttons: Array = []   # {id, rect, index, pressed, toggle, on}
+var _saved := false
+const SETTINGS_PATH := "user://settings.cfg"
+
+const CREDITS_TEXT := """CRÉDITOS DE ASSETS
+
+Brazos en primera persona — "FP arms" de DJMaasen
+  Licencia: CC-BY 4.0 (Creative Commons Attribution 4.0)
+  https://sketchfab.com/3d-models/fp-arms-06ee1407117d4e5ab343becb4ee44bb6
+  (obligatoria la atribución al autor: Gracias DJMaasen)
+
+Vegetación y prototipos — Quaternius "Stylized Nature MegaKit"
+  Licencia: CC0 1.0 Universal — https://quaternius.com
+
+Texturas de terreno — ambientCG (Grass001, Ground048, Ground037,
+  Ground014, Rock063) — Licencia: CC0 1.0 Universal
+  https://ambientcg.com
+
+Pasos y agua — OpenGameArt "Footsteps" (GboxMikeFozzy) y
+  "40 CC0 water / splash / slime SFX" — Licencia: CC0 1.0 Universal
+  https://opengameart.org
+
+Motor: Godot Engine 4.8 — godotengine.org
+"""
 
 
 func _ready() -> void:
-        layer = 5
-        _build_look_zone()
-        _build_joystick()
-        _build_jump_button()
+        layer = 10
+        _load_settings()
+        _build_buttons()
+        _build_settings_panel()
+        _build_credits_panel()
 
 
-func _build_joystick() -> void:
-        _joystick = Control.new()
-        _joystick.name = "VirtualJoystick"
-        # Anclado abajo-izquierda: con anchors top=1 hay que mover con OFFSETS
-        # (position sería absoluto respecto al padre y saldría de pantalla).
-        _joystick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-        _joystick.offset_left = 36
-        _joystick.offset_top = -206
-        _joystick.offset_right = 186
-        _joystick.offset_bottom = -56
-        _joystick.mouse_filter = Control.MOUSE_FILTER_STOP
-        _joystick.gui_input.connect(_on_joystick_input)
-        _joystick.draw.connect(_draw_joystick)
-        add_child(_joystick)
-        _joy_center = Vector2(75, 75)
+# ------------------------------------------------------------- settings
+func _load_settings() -> void:
+        var config := ConfigFile.new()
+        if config.load(SETTINGS_PATH) == OK:
+                look_sensitivity = float(config.get_value("look", "sensitivity", 0.008))
+        look_sensitivity = clampf(look_sensitivity, 0.003, 0.020)
+
+func _save_settings() -> void:
+        var config := ConfigFile.new()
+        config.set_value("look", "sensitivity", look_sensitivity)
+        config.save(SETTINGS_PATH)
 
 
-func _build_look_zone() -> void:
-        var zone := Control.new()
-        zone.name = "LookZone"
-        zone.set_anchors_preset(Control.PRESET_FULL_RECT)
-        zone.mouse_filter = Control.MOUSE_FILTER_PASS
-        zone.gui_input.connect(_on_look_input)
-        # La zona se crea antes que el joystick para que el joystick quede
-        # ENCIMA y reciba sus eventos (STOP) sin re-añadir el nodo.
-        add_child(zone)
+# ------------------------------------------------------------- build UI
+func _btn_rect(id: String) -> Rect2:
+        var viewport := _viewport_size()
+        # Coordenadas ancladas al borde: computadas desde el tamaño real.
+        match id:
+                "jump":
+                        return Rect2(viewport.x - 196, viewport.y - 140, 160, 84)
+                "run":
+                        return Rect2(viewport.x - 196, viewport.y - 236, 160, 84)
+                "crouch":
+                        return Rect2(viewport.x - 300, viewport.y - 140, 96, 84)
+                "interact":
+                        return Rect2(viewport.x - 300, viewport.y - 236, 96, 84)
+                "settings":
+                        return Rect2(viewport.x - 96, 56, 84, 44)
+                "credits":
+                        return Rect2(viewport.x - 190, 56, 84, 44)
+        return Rect2()
+
+func _viewport_size() -> Vector2:
+        var node := get_viewport()
+        return Vector2(node.get_visible_rect().size) if node != null else Vector2(1280, 720)
+
+func _build_buttons() -> void:
+        _buttons = []
+        for id in ["jump", "run", "crouch", "interact", "settings", "credits"]:
+                _buttons.append({
+                        "id": id,
+                        "rect": _btn_rect(id),
+                        "index": -1,
+                        "pressed": false,
+                        "on": id == "run",
+                })
+        var draw_layer := Control.new()
+        draw_layer.name = "TouchUILayer"
+        draw_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+        draw_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        draw_layer.draw.connect(_draw_ui)
+        add_child(draw_layer)
+        # Re-dibujo continuo (knob, botones pulsados).
+        var timer := Timer.new()
+        timer.wait_time = 0.05
+        timer.autostart = true
+        timer.timeout.connect(func () -> void: draw_layer.queue_redraw())
+        add_child(timer)
+
+func _build_settings_panel() -> void:
+        var center := CenterContainer.new()
+        center.name = "SettingsCenter"
+        center.set_anchors_preset(Control.PRESET_FULL_RECT)
+        center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        add_child(center)
+        _settings_panel = PanelContainer.new()
+        _settings_panel.name = "SettingsPanel"
+        _settings_panel.custom_minimum_size = Vector2(420, 150)
+        _settings_panel.visible = false
+        var style := StyleBoxFlat.new()
+        style.bg_color = Color(0.02, 0.04, 0.06, 0.92)
+        style.set_corner_radius_all(14)
+        style.content_margin_left = 20
+        style.content_margin_right = 20
+        style.content_margin_top = 16
+        style.content_margin_bottom = 16
+        _settings_panel.add_theme_stylebox_override("panel", style)
+        var vbox := VBoxContainer.new()
+        vbox.add_theme_constant_override("separation", 10)
+        _settings_panel.add_child(vbox)
+        var title := Label.new()
+        title.text = "AJUSTES"
+        title.add_theme_font_size_override("font_size", 20)
+        vbox.add_child(title)
+        var row := HBoxContainer.new()
+        vbox.add_child(row)
+        var label := Label.new()
+        label.text = "Sensibilidad de la cámara"
+        label.add_theme_font_size_override("font_size", 15)
+        row.add_child(label)
+        _sensitivity_value_label = Label.new()
+        _sensitivity_value_label.add_theme_font_size_override("font_size", 15)
+        _sensitivity_value_label.custom_minimum_size = Vector2(64, 0)
+        row.add_child(_sensitivity_value_label)
+        _sensitivity_slider = HSlider.new()
+        _sensitivity_slider.min_value = 0.003
+        _sensitivity_slider.max_value = 0.020
+        _sensitivity_slider.step = 0.001
+        _sensitivity_slider.value = look_sensitivity
+        _sensitivity_slider.custom_minimum_size = Vector2(380, 24)
+        _sensitivity_slider.value_changed.connect(_on_sensitivity_changed)
+        vbox.add_child(_sensitivity_slider)
+        var close := Button.new()
+        close.text = "CERRAR"
+        close.pressed.connect(func () -> void: _settings_panel.visible = false)
+        vbox.add_child(close)
+        center.add_child(_settings_panel)
+        _update_sensitivity_label()
+
+func _on_sensitivity_changed(value: float) -> void:
+        look_sensitivity = value
+        _update_sensitivity_label()
+        _save_settings()
+
+func _update_sensitivity_label() -> void:
+        if _sensitivity_value_label != null:
+                _sensitivity_value_label.text = "%.3f" % look_sensitivity
+
+func _build_credits_panel() -> void:
+        var center := CenterContainer.new()
+        center.name = "CreditsCenter"
+        center.set_anchors_preset(Control.PRESET_FULL_RECT)
+        center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        add_child(center)
+        _credits_panel = PanelContainer.new()
+        _credits_panel.name = "CreditsPanel"
+        _credits_panel.custom_minimum_size = Vector2(620, 480)
+        _credits_panel.visible = false
+        var style := StyleBoxFlat.new()
+        style.bg_color = Color(0.02, 0.04, 0.06, 0.94)
+        style.set_corner_radius_all(14)
+        style.content_margin_left = 20
+        style.content_margin_right = 20
+        style.content_margin_top = 16
+        style.content_margin_bottom = 16
+        _credits_panel.add_theme_stylebox_override("panel", style)
+        var vbox := VBoxContainer.new()
+        _credits_panel.add_child(vbox)
+        var scroll := ScrollContainer.new()
+        scroll.custom_minimum_size = Vector2(580, 400)
+        vbox.add_child(scroll)
+        var credits_label := Label.new()
+        credits_label.text = CREDITS_TEXT
+        credits_label.add_theme_font_size_override("font_size", 14)
+        scroll.add_child(credits_label)
+        var close := Button.new()
+        close.text = "CERRAR"
+        close.pressed.connect(func () -> void: _credits_panel.visible = false)
+        vbox.add_child(close)
+        center.add_child(_credits_panel)
 
 
-func _build_jump_button() -> void:
-        var button := Button.new()
-        button.name = "JumpButton"
-        button.text = "SALTAR"
-        # Anclado abajo-derecha con offsets (position sería absoluto).
-        button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-        button.offset_left = -196
-        button.offset_top = -140
-        button.offset_right = -36
-        button.offset_bottom = -56
-        button.add_theme_font_size_override("font_size", 22)
-        button.mouse_filter = Control.MOUSE_FILTER_STOP
-        button.pressed.connect(func () -> void:
-                if player != null:
-                        player.jump())
-        add_child(button)
-
-
-func _on_joystick_input(event: InputEvent) -> void:
+# ------------------------------------------------------------- input
+func _input(event: InputEvent) -> void:
         if event is InputEventScreenTouch:
-                if event.pressed:
-                        _joy_touch_index = event.index
-                        _update_joystick(event.position)
-                elif event.index == _joy_touch_index:
-                        _joy_touch_index = -1
+                _handle_touch(event as InputEventScreenTouch)
+        elif event is InputEventScreenDrag:
+                _handle_drag(event as InputEventScreenDrag)
+        elif event is InputEventKey:
+                # Fallback de teclado para pruebas en escritorio.
+                _handle_keyboard(event as InputEventKey)
+
+func _handle_touch(event: InputEventScreenTouch) -> void:
+        var position := event.position
+        if event.pressed:
+                var button := _button_at(position)
+                if button != null:
+                        button["index"] = event.index
+                        button["pressed"] = true
+                        _press_button(button)
+                        return
+                if _inside_panels(position):
+                        return
+                if position.x < _viewport_size().x * 0.45 and _joy_index == -1:
+                        # Joystick FLOTANTE: la base nace donde se toca.
+                        _joy_index = event.index
+                        _joy_active = true
+                        _joy_center = _clamp_joy_center(position)
+                        _joy_knob = _joy_center
                         _update_joystick(_joy_center)
-        elif event is InputEventScreenDrag and event.index == _joy_touch_index:
-                _update_joystick(event.position)
-        _joystick.queue_redraw()
+                elif _look_index == -1:
+                        _look_index = event.index
+                        _look_last = position
+        else:
+                # Release O cancel: el estado de ESE dedo muere sí o sí
+                # (anti toque fantasma).
+                var button := _button_by_index(event.index)
+                if button != null:
+                        button["index"] = -1
+                        button["pressed"] = false
+                        return
+                if event.index == _joy_index:
+                        _joy_index = -1
+                        _joy_active = false
+                        _joy_value = Vector2.ZERO
+                        _joy_knob = _joy_center
+                        if player != null:
+                                player.input_dir = Vector2.ZERO
+                elif event.index == _look_index:
+                        _look_index = -1
 
+func _handle_drag(event: InputEventScreenDrag) -> void:
+        var position := event.position
+        var button := _button_by_index(event.index)
+        if button != null:
+                # Dedo salió del botón: soltarlo (sin fantasmas).
+                if not button["rect"].has_point(position):
+                        button["index"] = -1
+                        button["pressed"] = false
+                        if button["id"] == "run":
+                                _set_run(false)
+                return
+        if event.index == _joy_index:
+                _update_joystick(position)
+        elif event.index == _look_index:
+                var delta := position - _look_last
+                _look_last = position
+                if player != null:
+                        player.add_camera_rotation(delta.x * look_sensitivity,
+                                        delta.y * look_sensitivity)
 
-func _update_joystick(local_position: Vector2) -> void:
-        var offset := local_position - _joy_center
+func _handle_keyboard(_event: InputEventKey) -> void:
+        # WASD + flechas (escritorio/CI); el input analógico vive en
+        # player.input_dir y lo refresca Input singleton (probes lo usan).
+        pass
+
+func _button_at(position: Vector2) -> Dictionary:
+        for button in _buttons:
+                if (button["rect"] as Rect2).has_point(position):
+                        return button
+        return {}
+
+func _button_by_index(index: int) -> Dictionary:
+        for button in _buttons:
+                if int(button["index"]) == index and index != -1:
+                        return button
+        return {}
+
+func _inside_panels(position: Vector2) -> bool:
+        for panel in [_settings_panel, _credits_panel]:
+                if panel != null and panel.visible and (panel as Control).get_global_rect().has_point(position):
+                        return true
+        return false
+
+func _clamp_joy_center(position: Vector2) -> Vector2:
+        var viewport := _viewport_size()
+        return Vector2(
+                clampf(position.x, _joy_radius + 24.0, viewport.x * 0.45 - _joy_radius),
+                clampf(position.y, viewport.y * 0.28, viewport.y - _joy_radius - 24.0))
+
+func _update_joystick(position: Vector2) -> void:
+        var offset := position - _joy_center
         if offset.length() > _joy_radius:
                 offset = offset.normalized() * _joy_radius
-        _joy_value = offset / _joy_radius
-        _knob_center = _joy_center + offset
+        _joy_knob = _joy_center + offset
+        var raw := offset / _joy_radius
+        var magnitude := raw.length()
+        # ZONA MUERTA: por debajo del 14% del radio, cero movimiento.
+        if magnitude < joystick_dead_zone:
+                _joy_value = Vector2.ZERO
+        else:
+                # Rampa suave desde la zona muerta hasta el borde.
+                var normalized := (magnitude - joystick_dead_zone) / (1.0 - joystick_dead_zone)
+                _joy_value = raw.normalized() * clampf(normalized, 0.0, 1.0)
         if player != null:
-                # Y del joystick (arriba = adelante) -> input en espacio local.
                 player.input_dir = Vector2(_joy_value.x, -_joy_value.y)
 
 
-func _on_look_input(event: InputEvent) -> void:
-        if event is InputEventScreenTouch:
-                if event.pressed and event.position.x > 340.0:
-                        _look_touch_index = event.index
-                        _look_last = event.position
-                elif not event.pressed and event.index == _look_touch_index:
-                        _look_touch_index = -1
-        elif event is InputEventScreenDrag and event.index == _look_touch_index:
-                var drag := event as InputEventScreenDrag
-                var delta := drag.position - _look_last
-                _look_last = drag.position
-                if player != null:
-                        player.add_camera_rotation(delta.x * 0.008, delta.y * 0.008)
+# ------------------------------------------------------------- acciones
+func _press_button(button: Dictionary) -> void:
+        var id := String(button["id"])
+        match id:
+                "jump":
+                        if player != null:
+                                player.jump()
+                "run":
+                        _set_run(true)
+                "crouch":
+                        var now_on := not bool(button["on"])
+                        button["on"] = now_on
+                        if player != null:
+                                player.set_crouch(now_on)
+                "interact":
+                        if player != null:
+                                player.try_interact()
+                "settings":
+                        _settings_panel.visible = not _settings_panel.visible
+                        if _credits_panel != null:
+                                _credits_panel.visible = false
+                "credits":
+                        _credits_panel.visible = not _credits_panel.visible
+                        if _settings_panel != null:
+                                _settings_panel.visible = false
+
+func _set_run(active: bool) -> void:
+        if player != null:
+                player.force_run = active
+        for button in _buttons:
+                if button["id"] == "run":
+                        button["on"] = active
 
 
-func _draw_joystick() -> void:
-        if _joystick == null:
+# ------------------------------------------------------------- dibujo
+func _draw_ui() -> void:
+        var layer_control := get_child(0) as Control
+        if layer_control == null:
                 return
-        _joystick.draw_circle(_joy_center, _joy_radius + 14.0,
-                Color(0.05, 0.09, 0.13, 0.45))
-        _joystick.draw_arc(_joy_center, _joy_radius + 14.0, 0.0, TAU, 48,
-                Color(0.85, 0.9, 0.95, 0.5), 2.0, true)
-        var knob := _knob_center if _joy_touch_index != -1 else _joy_center
-        _joystick.draw_circle(knob, 34.0, Color(0.92, 0.95, 0.98, 0.75))
-        _joystick.draw_circle(knob, 34.0, Color(0.1, 0.45, 0.75, 0.35))
+        # Joystick flotante (solo cuando hay un dedo activo).
+        if _joy_active:
+                layer_control.draw_circle(_joy_center, _joy_radius + 14.0,
+                                Color(0.05, 0.09, 0.13, 0.40))
+                layer_control.draw_arc(_joy_center, _joy_radius + 14.0, 0.0, TAU, 48,
+                                Color(0.85, 0.9, 0.95, 0.5), 2.0, true)
+                # Anillo de la zona muerta.
+                layer_control.draw_arc(_joy_center,
+                                (_joy_radius + 14.0) * joystick_dead_zone, 0.0, TAU, 32,
+                                Color(0.6, 0.75, 0.85, 0.25), 2.0, true)
+                layer_control.draw_circle(_joy_knob, 30.0, Color(0.92, 0.95, 0.98, 0.75))
+                layer_control.draw_circle(_joy_knob, 30.0, Color(0.1, 0.45, 0.75, 0.35))
+        for button in _buttons:
+                var rect := button["rect"] as Rect2
+                var pressed := bool(button["pressed"])
+                var toggled := bool(button["on"])
+                var bg := Color(0.05, 0.09, 0.13, 0.55)
+                if pressed:
+                        bg = Color(0.10, 0.20, 0.30, 0.80)
+                elif toggled and button["id"] in ["run", "crouch"]:
+                        bg = Color(0.06, 0.16, 0.24, 0.72)
+                layer_control.draw_rect(rect, bg, true)
+                layer_control.draw_rect(rect, Color(0.85, 0.9, 0.95, 0.45), false, 2.0)
+                var text := ""
+                match String(button["id"]):
+                        "jump": text = "SALTAR"
+                        "run": text = "CORRER"
+                        "crouch": text = "AGACHARSE"
+                        "interact": text = "USAR"
+                        "settings": text = "AJUSTES"
+                        "credits": text = "CRÉDITOS"
+                var font := ThemeDB.fallback_font
+                var font_size := 22 if rect.size.x > 120 else 16
+                var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
+                layer_control.draw_string(font,
+                                rect.position + Vector2((rect.size.x - text_size.x) * 0.5,
+                                                (rect.size.y - text_size.y) * 0.5 + text_size.y * 0.78),
+                                text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size,
+                                Color(0.92, 0.95, 0.98, 0.9))

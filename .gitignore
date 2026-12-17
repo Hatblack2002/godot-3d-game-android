@@ -18,3 +18,7 @@ __pycache__/
 assets/ambientcg/
 scene-probe.log
 movement-test.log
+
+# ORDEN 0.7 punto 12: NINGUN archivo de token/credenciales se commitea.
+# El marcador vacio local nunca debe entrar al repositorio.
+token

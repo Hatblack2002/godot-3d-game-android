@@ -74,10 +74,10 @@ manifiesto aplica a los activos versionados mas abajo.
 ## Vegetacion, personaje y audio (versionados en el repositorio — orden tecnica COMPLETA)
 
 Los archivos de esta seccion estan COMMITEADOS en el repositorio. En cada
-build el workflow ejecuta `rm -rf assets/vegetation assets/character
-assets/audio`, vuelve a descargar las URLs oficiales y regenera los
-archivos (gltf-transform 4.5.1 y Pillow fijados); falla si el SHA256 no
-coincide con este manifiesto. Sin actions/cache para GLB, audio ni texturas.
+build el workflow ejecuta `rm -rf assets/vegetation assets/arms assets/audio`,
+vuelve a descargar las URLs oficiales y regenera los archivos (gltf-transform
+4.5.1 y Pillow fijados); falla si el SHA256 no coincide con este manifiesto.
+Sin actions/cache para GLB, audio ni texturas.
 
 - File: assets/vegetation/tree_a.glb
 - ID: CommonTree_5
@@ -169,15 +169,22 @@ coincide con este manifiesto. Sin actions/cache para GLB, audio ni texturas.
 - Procesado: GLB empaquetado + texturas embebidas 512 px + gltf-transform weld/simplify 4.5.1
 - SHA256: 7c9ee252ff96347623c6e5fceb6fcebd08c5b017da3470ad07f2e7be90394bd4
 
-- File: assets/character/character.glb
-- ID: KayKit_Knight
-- URL: https://raw.githubusercontent.com/DarkRewar/SurvivorsStarterKit/main/addons/kaykit_characters/Knight.glb
-- License: CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/ KayKit 'Character Pack Adventurers' by Kay Lousberg, espejo: github.com/DarkRewar/SurvivorsStarterKit LICENSE-KayKit
-- Triangles: 6952
-- Materials: knight_texture
-- Animations: Idle, Jump_Land, Jump_Start, Running_A, Walking_A
-- Procesado: poda de animaciones + gltf-transform prune 4.5.1 + texturas embebidas 512 px
-- SHA256: 69c470cf63e3bdefa690d2092841130dae9125c5a26fe20ffb529443f54c8055
+- File: assets/arms/fp_arms.glb
+- ID: FP arms (DJMaasen) — brazos en primera persona (ORDEN 0.7 punto 2)
+- Page (canonico): https://sketchfab.com/3d-models/fp-arms-06ee1407117d4e5ab343becb4ee44bb6
+- Autor: DJMaasen (usuario Sketchfab bumstrum; displayName confirmado por la API)
+- License: CC-BY 4.0 — http://creativecommons.org/licenses/by/4.0/
+  (ATRIBUCION OBLIGATORIA: acreditado en la pantalla de CRÉDITOS del juego
+  con nombre del autor, licencia y URL)
+- URL de descarga CI (espejo publico; la API de Sketchfab exige sesion de
+  usuario): https://raw.githubusercontent.com/SimusDev/Multiplayer-Test-Fixed/main/Games/source_game/player/hands/fp_arms.glb
+- SHA256 del ORIGINAL del espejo (verificado en cada build ANTES de procesar):
+  c6d49dff33cc3be9bcd073e7e6dfb02345fb301c3df2f220b646a50d4ee3a97c
+- Triangles: 9860 (idénticos al original; SIN simplify)
+- Bones: 60 (rig completo conservado; animaciones: 0, procedurales en el juego)
+- Materials: 1 material PBR con 3 texturas (basecolor/normal/ORM 4K -> webp 1024)
+- Procesado: gltf-transform 4.5.1 FIJADO: weld -> prune -> resize 1024 -> webp
+- SHA256 (del archivo procesado que usa el juego): 86bb3d7329d4c0db1455d20f2d35cb4fd719dd7a68cd7f2ce79a249d3913e6fa
 
 - File: assets/audio/walk_step.ogg
 - ID: walk_step

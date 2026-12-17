@@ -375,33 +375,33 @@ def main() -> None:
             if not (has_trunk and has_foliage):
                 errors.append(f"{file_name}: árbol sin superficies trunk*/foliage* separadas: {names}")
 
-    # ------------------------------------------------- personaje GLB (punto 3)
-    character_path = ROOT / "assets/character/character.glb"
-    if not character_path.is_file() or character_path.stat().st_size < 1024:
-        errors.append("Falta assets/character/character.glb (personaje humanoide real)")
+    # ------------------------------------------------- brazos fp_arms (ORDEN 0.7 punto 2)
+    # El caballero está PROHIBIDO en primera persona (el propietario rechazó el
+    # torso visto desde arriba y las esferas): el viewmodel es fp_arms.glb
+    # (Sketchfab "FP arms" de DJMaasen, CC-BY 4.0; 60 huesos, 3 texturas, SIN
+    # animaciones — las animaciones son procedurales).
+    arms_path = ROOT / "assets/arms/fp_arms.glb"
+    if not arms_path.is_file() or arms_path.stat().st_size < 4096:
+        errors.append("Falta assets/arms/fp_arms.glb (brazos en primera persona, orden 0.7 punto 2)")
     else:
-        char_gltf, char_bin = parse_glb(character_path.read_bytes())
-        char_anims = len(char_gltf.get("animations", []))
-        anim_names = [a.get("name", "") for a in char_gltf.get("animations", [])]
-        images = glb_image_sizes(char_gltf, char_bin)
-        tris = count_triangles(char_gltf)
-        print(f"CHARACTER_GLB triangles={tris} animations={char_anims} images={len(images)} "
-              f"names={anim_names} image_sizes={images}")
-        if tris > 20000:
-            errors.append(f"El personaje excede el presupuesto móvil: {tris} > 20000 tris")
-        if char_anims < 3:
-            errors.append("character.glb sin al menos 3 animaciones incluidas (idle/walk/run)")
-        if not any(n.lower().startswith("idle") for n in anim_names):
-            errors.append("character.glb sin animación idle incluida")
-        if not any(n.lower().startswith("walk") for n in anim_names):
-            errors.append("character.glb sin animación walk incluida")
-        if not any(n.lower().startswith("run") or n.lower().startswith("jog")
-                   for n in anim_names):
-            errors.append("character.glb sin animación run incluida")
-        # Textura REAL embebida: >= 256 px y > 3 KB (el atlas de logo de CesiumMan
-        # era un PNG ~2 KB de logo).
-        if not images or max((s[0] * s[1] for s in images), default=0) < 256 * 256:
-            errors.append(f"character.glb sin textura real embebida (imagenes={images})")
+        arms_gltf, _arms_bin = parse_glb(arms_path.read_bytes())
+        arms_skins = arms_gltf.get("skins", [])
+        bones = len(arms_skins[0].get("joints", [])) if arms_skins else 0
+        arms_anims = len(arms_gltf.get("animations", []))
+        arms_tris = count_triangles(arms_gltf)
+        arms_images = glb_image_sizes(arms_gltf, _arms_bin)
+        print(f"ARMS_GLB triangles={arms_tris} bones={bones} animations={arms_anims} "
+              f"images={len(arms_images)}")
+        if bones < 55:
+            errors.append(f"fp_arms.glb con rig incompleto: {bones} < 55 huesos")
+        if arms_anims != 0:
+            errors.append("fp_arms.glb no debe traer animaciones (son procedurales)")
+        if arms_tris != 9860:
+            errors.append(f"fp_arms.glb con geometría alterada: {arms_tris} != 9860 tris")
+        if len(arms_images) < 3:
+            errors.append(f"fp_arms.glb sin sus 3 texturas PBR (imagenes={len(arms_images)})")
+        if "assets/arms/fp_arms.glb" not in (ROOT / "scenes/Player.tscn").read_text():
+            errors.append("Player.tscn no instancia assets/arms/fp_arms.glb")
 
     # ------------------------------------------------- audio de pasos (punto 4)
     player_gd = (ROOT / "scripts/player.gd").read_text()
@@ -512,11 +512,13 @@ def main() -> None:
         workflow = workflow_path.read_text()
         if "actions/cache" in workflow:
             errors.append("El workflow usa actions/cache para assets (prohibido por la orden)")
-        if "rm -rf assets/vegetation assets/character assets/audio" not in workflow:
-            errors.append("El workflow no ejecuta 'rm -rf assets/vegetation assets/character "
+        if "rm -rf assets/vegetation assets/arms assets/audio" not in workflow:
+            errors.append("El workflow no ejecuta 'rm -rf assets/vegetation assets/arms "
                           "assets/audio' antes de re-descargar (orden técnica COMPLETA, punto 0)")
         if "tools/download_vegetation.py" not in workflow:
             errors.append("El workflow no regenera/verifica los activos versionados")
+        if "tools/download_arms.py" not in workflow:
+            errors.append("El workflow no regenera/verifica fp_arms.glb (orden 0.7 punto 2)")
 
     # ------------------------------------------------- stats de vegetación
     stats_path = ROOT / "assets/vegetation/vegetation_stats.json"

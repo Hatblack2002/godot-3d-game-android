@@ -1,22 +1,23 @@
 extends SceneTree
-# Capturas ORDEN TECNICA 0.4:
-# - principal.png: PRIMERA PERSONA en TERRENO LLANO (spawn de llanura) con el
-#   horizonte visible y los DOS BRAZOS del viewmodel en los costados inferiores
-#   (centro libre — el torso/casco del caballero quedó prohibido). Primero
-#   camina (AUDIO_STEP=walk) y luego corre (AUDIO_STEP=run).
+# Capturas ORDEN 0.7:
+# - spawn.png: el NUEVO punto de aparición (prado con hierba, árboles, agua).
+# - water-shore.png: primer plano de la ORILLA (espuma fina, agua azul-verdosa).
+# - principal.png: PRIMERA PERSONA en TERRENO LLANO con el horizonte visible y
+#   los DOS BRAZOS del viewmodel fp_arms en los costados inferiores (centro
+#   libre). Primero camina (AUDIO_STEP=walk) y luego corre (AUDIO_STEP=run).
 # - move-seq-1.png / move-seq-2.png: primera persona, posiciones distintas
 #   (MOVE_SEQ dist >= 1.5 m) y brazos en movimiento.
 # - ocean-swim.png: primera persona NADANDO en el oceano (SWIM_STATE=true).
-# - map-overview.png: vista aerea de la isla de 1 km (llanuras, montañas al
-#   oeste, costa y oceano).
-# - diagnostic-aerial.png / closeup-main-scene.png / vegetation-main-scene.png /
-#   wind_t0.png / wind_t1.png: diagnosticos (nunca principal.png).
+# - map-overview.png: vista aerea de la isla de 1 km.
+# - diagnostic-aerial / closeup / vegetation / wind_t0 / wind_t1: diagnosticos.
 # El log debe contener FP_CAPTURE, ARMS_FRUSTUM, AUDIO_STEP walk/run, MOVE_SEQ,
-# SWIM_CAPTURE y SCREENSHOT_SAVED x10.
+# SWIM_CAPTURE, SCREENSHOT_SAVED x12 y PERF (perfil de render).
 const PRINCIPAL_PATH := "res://artifacts/principal.png"
 const MOVE_1_PATH := "res://artifacts/move-seq-1.png"
 const MOVE_2_PATH := "res://artifacts/move-seq-2.png"
 const OCEAN_PATH := "res://artifacts/ocean-swim.png"
+const WATER_SHORE_PATH := "res://artifacts/water-shore.png"
+const SPAWN_PATH := "res://artifacts/spawn.png"
 const OVERVIEW_PATH := "res://artifacts/map-overview.png"
 const DIAG_AERIAL_PATH := "res://artifacts/diagnostic-aerial.png"
 const CLOSEUP_PATH := "res://artifacts/closeup-main-scene.png"
@@ -75,11 +76,26 @@ func _capture_main_scene() -> void:
                 return
 
         var skeleton := _find_skeleton(player)
-        var vm_character := player.get_node_or_null("CameraRig/Pitch/ViewModel/Character")
-        if vm_character != null:
-                var vm_skeleton := _find_skeleton(vm_character)
-                if vm_skeleton != null:
-                        skeleton = vm_skeleton
+        # ORDEN 0.7 punto 2: el viewmodel fp_arms tiene su PROPIO esqueleto
+        # (60 huesos); la calibración de manos debe terminar antes de capturar.
+        var vm := player.get_node_or_null("CameraRig/Pitch/ViewModel")
+        var vm_skeleton := _find_skeleton(vm) if vm != null else null
+        if vm_skeleton != null:
+                skeleton = vm_skeleton
+        for frame in range(240):
+                await physics_frame
+                if bool(player.get("_calibrated")):
+                        break
+        print("VM_CAPTURE calibrated=%s bones=%d" % [
+                        "true" if bool(player.get("_calibrated")) else "false",
+                        skeleton.get_bone_count() if skeleton != null else 0])
+
+        # ------------------------------------------------------------------
+        # 1b) ORDEN 0.7 punto 7: captura del SPAWN (prado con hierba, árboles
+        # y agua cerca — no el descampado marrón).
+        var spawn_view := _save_shot(SPAWN_PATH)
+        if not spawn_view:
+                return
 
         # ------------------------------------------------------------------
         # 2) Fase de CAMINAR en el llano (spawn de llanura, pitch ~0: horizonte
@@ -95,19 +111,19 @@ func _capture_main_scene() -> void:
                 await physics_frame
                 if not arms_seen and frame % 3 == 0:
                         arms_seen = _any_arm_bone_in_frustum(skeleton, player_camera)
-        var left_in_frustum := _bone_in_frustum(skeleton, skeleton.find_bone("upperarm.l") if skeleton != null else -1, player_camera) \
-                        or _bone_in_frustum(skeleton, skeleton.find_bone("lowerarm.l") if skeleton != null else -1, player_camera) \
-                        or _bone_in_frustum(skeleton, skeleton.find_bone("hand.l") if skeleton != null else -1, player_camera)
-        var right_in_frustum := _bone_in_frustum(skeleton, skeleton.find_bone("upperarm.r") if skeleton != null else -1, player_camera) \
-                        or _bone_in_frustum(skeleton, skeleton.find_bone("lowerarm.r") if skeleton != null else -1, player_camera) \
-                        or _bone_in_frustum(skeleton, skeleton.find_bone("hand.r") if skeleton != null else -1, player_camera)
+        var left_in_frustum := _bone_in_frustum(skeleton, skeleton.find_bone("arm.L_01") if skeleton != null else -1, player_camera) \
+                        or _bone_in_frustum(skeleton, skeleton.find_bone("forearm.L_03") if skeleton != null else -1, player_camera) \
+                        or _bone_in_frustum(skeleton, skeleton.find_bone("hand.L_04") if skeleton != null else -1, player_camera)
+        var right_in_frustum := _bone_in_frustum(skeleton, skeleton.find_bone("arm.R_021") if skeleton != null else -1, player_camera) \
+                        or _bone_in_frustum(skeleton, skeleton.find_bone("forearm.R_023") if skeleton != null else -1, player_camera) \
+                        or _bone_in_frustum(skeleton, skeleton.find_bone("hand.R_024") if skeleton != null else -1, player_camera)
         if arms_seen:
                 left_in_frustum = true
                 right_in_frustum = true
         print("ARMS_FRUSTUM left=%s right=%s anim=%s" % [
                 "true" if left_in_frustum else "false",
                 "true" if right_in_frustum else "false",
-                String(player.get("_last_anim"))])
+                String(player.get("_state_line"))])
         if not (left_in_frustum and right_in_frustum):
                 push_error("Los DOS brazos deben estar en el frustum en primera persona")
                 quit(1)
@@ -170,6 +186,17 @@ func _capture_main_scene() -> void:
         if not _save_shot(OCEAN_PATH):
                 return
         player.set("input_dir", Vector2.ZERO)
+        # ------------------------------------------------------------------
+        # 4b) ORDEN 0.7 punto 3: primer plano de la ORILLA desde tierra: la
+        # espuma fina solo en la línea de la playa y el agua azul-verdosa.
+        var shore_look: Vector3 = shore["water"]
+        player.global_position = Vector3(shore_pos.x, maxf(shore_pos.y, 1.4), shore_pos.z)
+        player.set("camera_yaw", atan2(-(shore_look.x - shore_pos.x), -(shore_look.z - shore_pos.z)))
+        player.set("camera_pitch", -0.12)
+        for frame in range(30):
+                await physics_frame
+        if not _save_shot(WATER_SHORE_PATH):
+                return
         # Volver a tierra firme (llano del spawn) para los diagnosticos de terreno.
         var flat_spot: Vector3 = world.call("find_flat_spot", 60.0)
         player.velocity = Vector3.ZERO
@@ -255,12 +282,12 @@ func _bone_in_frustum(skeleton: Skeleton3D, bone_index: int, camera: Camera3D) -
         return camera.is_position_in_frustum(world_point)
 
 # Los antebrazos y manos oscilan al correr: revisa los huesos de ambos brazos
-# en varios frames hasta ver los DOS dentro del frustum.
+# en varios frames hasta ver los DOS dentro del frustum (huesos fp_arms).
 func _any_arm_bone_in_frustum(skeleton: Skeleton3D, camera: Camera3D) -> bool:
         if skeleton == null or camera == null:
                 return false
-        var arm_bones := ["lowerarm.l", "lowerarm.r", "hand.l", "hand.r",
-                        "upperarm.l", "upperarm.r"]
+        var arm_bones := ["forearm.L_03", "forearm.R_023", "hand.L_04", "hand.R_024",
+                        "arm.L_01", "arm.R_021", "elbow.L_02", "elbow.R_022"]
         for bone_name in arm_bones:
                 var bone_index := skeleton.find_bone(bone_name)
                 if _bone_in_frustum(skeleton, bone_index, camera):
