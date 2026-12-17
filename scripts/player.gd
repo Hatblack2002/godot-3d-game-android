@@ -59,8 +59,8 @@ const VM_Z_CLIP := 0.40
 # Mobile), así que los targets se calculan POR RENDERER con la proyección que
 # de verdad se usará: los capturas de CI (compat) y el teléfono (mobile)
 # muestran LA MISMA composición.
-const HANDS_NDC_X := 0.55
-const HANDS_NDC_Y := -0.85
+const HANDS_NDC_X := 0.62
+const HANDS_NDC_Y := -0.88
 const HANDS_DEPTH := 0.62      # profundidad de vista de las manos
 const BONE_ARM_L := "arm.L_01"
 const BONE_ARM_R := "arm.R_021"
