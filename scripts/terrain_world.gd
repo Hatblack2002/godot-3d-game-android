@@ -222,11 +222,11 @@ func grass_weight(x: float, z: float, h: float, slope: float) -> float:
         var sand_w := (1.0 - smoothstep(SEA_LEVEL + 0.85, SEA_LEVEL + 2.35, h)) * (1.0 - smoothstep(0.26, 0.46, sl))
         var meadow := smoothstep(0.30, 0.46, alt) * (1.0 - smoothstep(0.58, 0.78, alt)) \
                         * (1.0 - smoothstep(0.10, 0.18, sl))
-        var patch := 0.5 + 0.5 * sin(x * 0.55 + sin(z * 0.78) * 1.8) \
-                        * sin(z * 0.49 + sin(x * 0.67) * 1.5)
-        var soil_core := smoothstep(0.52, 0.74, patch)
+        var organic_patch := 0.5 * 0.56 + 0.5 * 0.24 \
+                        + (0.5 + 0.25 * sin(x * 0.13 + 2.6) + 0.25 * cos(z * 0.11 - 2.3)) * 0.20
+        var soil_core := smoothstep(0.55, 0.73, organic_patch)
         var rock_w := smoothstep(0.28, 0.54, sl + (alt - 0.56) * 0.50) * (1.0 - sand_w * 0.85)
-        var soil_w := soil_core * (1.0 - smoothstep(0.20, 0.32, sl)) * 0.88
+        var soil_w := soil_core * (1.0 - smoothstep(0.20, 0.32, sl)) * 0.86
         soil_w *= (1.0 - rock_w) * (1.0 - sand_w)
         var grass_w := maxf(1.0 - sand_w - soil_w - rock_w, 0.0)
         grass_w = maxf(grass_w, meadow * (1.0 - soil_core) * (1.0 - sand_w) * (1.0 - rock_w) * 0.94)
@@ -603,7 +603,11 @@ func _create_cabins() -> void:
                         continue
                 var cabin := CabinScript.new()
                 cabin.name = "Cabin%d" % (built + 1)
-                cabin.position = Vector3(position.x, ground + 0.05, position.z)
+                var max_corner := ground
+                for cx in [0.0, 6.0]:
+                        for cz in [0.0, 6.0]:
+                                max_corner = maxf(max_corner, height_at(position.x + cx, position.z + cz))
+                cabin.position = Vector3(position.x, max_corner + 0.08, position.z)
                 cabin.rotation.y = float(built) * 1.1
                 add_child(cabin)
                 built += 1

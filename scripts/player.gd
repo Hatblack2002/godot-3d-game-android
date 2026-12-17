@@ -43,9 +43,9 @@ const VM_FOV := 58.0
 const VM_Z_CLIP := 0.40
 # Composición profesional FPS: manos relajadas en los costados inferiores
 # (sin obstruir el centro de puntería ni taparse con los botones táctiles).
-const HANDS_NDC_X := 0.42
-const HANDS_NDC_Y := -0.64
-const HANDS_DEPTH := 0.56
+const HANDS_NDC_X := 0.34
+const HANDS_NDC_Y := -0.56
+const HANDS_DEPTH := 0.54
 const BONE_ARM_L := "arm.L_01"
 const BONE_ARM_R := "arm.R_021"
 const BONE_ELBOW_L := "elbow.L_02"
@@ -75,6 +75,7 @@ var _land_stream: AudioStream
 var _arms_skeleton: Skeleton3D
 var _bone_rest: Dictionary = {}
 var _calibrated := false
+var _calibration_frames := 0
 var _anim_time := 0.0
 var _stride_phase := 0.0
 var _last_step_bucket := -1
@@ -202,6 +203,7 @@ func _setup_visual() -> void:
                                 "rot": _arms_skeleton.get_bone_pose_rotation(idx),
                         }
         print("ARMS_RIG bones_mapped=%d/%d" % [_bone_rest.size(), 9])
+        _apply_idle_pose()
 
 
 func _find_skeleton(node: Node) -> Skeleton3D:
@@ -246,9 +248,28 @@ func _setup_projection_targets() -> void:
                         HANDS_NDC_X, HANDS_NDC_Y, aspect])
 
 
+func _apply_idle_pose() -> void:
+        if _arms_skeleton == null or _bone_rest.is_empty():
+                return
+        _bone_euler(BONE_CHEST, 0.0, 0.0, 0.0)
+        _bone_euler(BONE_ARM_L, 0.26, 0.0, -0.08)
+        _bone_euler(BONE_ARM_R, 0.26, 0.0, 0.08)
+        _bone_euler(BONE_ELBOW_L, -0.58, 0.0, 0.0)
+        _bone_euler(BONE_ELBOW_R, -0.58, 0.0, 0.0)
+        _bone_euler(BONE_FOREARM_L, 0.0, 0.34, 0.0)
+        _bone_euler(BONE_FOREARM_R, 0.0, -0.34, 0.0)
+        _bone_euler(BONE_HAND_L, 0.08, 0.0, 0.0)
+        _bone_euler(BONE_HAND_R, 0.08, 0.0, 0.0)
+
+
 func _calibrate_viewmodel() -> void:
         if _arms_skeleton == null:
                 return
+        _apply_idle_pose()
+        _arms_skeleton.force_update_all_bone_transforms()
+        view_model.position = Vector3.ZERO
+        view_model.rotation = Vector3.ZERO
+        view_model.scale = Vector3.ONE
         _setup_projection_targets()
         var idx_l := _arms_skeleton.find_bone(BONE_HAND_L)
         var idx_r := _arms_skeleton.find_bone(BONE_HAND_R)
@@ -332,65 +353,64 @@ func _update_procedural_animation(delta: float) -> void:
         # Postura base atlética FPS: hombros ligeramente relajados abajo y abiertos,
         # codos flexionados hacia arriba, antebrazos pronados hacia adentro para
         # que las palmas no queden planas ni los brazos rígidos hacia el centro.
-        var arm_lx := 0.22 + breath * 0.45
-        var arm_rx := 0.22 + breath * 0.45
+        var arm_lx := 0.26 + breath * 0.40
+        var arm_rx := 0.26 + breath * 0.40
         var arm_ly := idle_drift
         var arm_ry := -idle_drift
-        var arm_lz := -0.10
-        var arm_rz := 0.10
+        var arm_lz := -0.08
+        var arm_rz := 0.08
 
-        var elbow_lx := -0.26 - breath * 0.35
-        var elbow_rx := -0.26 - breath * 0.35
+        var elbow_lx := -0.58 - breath * 0.30
+        var elbow_rx := -0.58 - breath * 0.30
         var forearm_lx := 0.0
         var forearm_rx := 0.0
-        var forearm_ly := 0.32
-        var forearm_ry := -0.32
-        var hand_lx := 0.12 + breath * 0.3
-        var hand_rx := 0.12 + breath * 0.3
+        var forearm_ly := 0.34
+        var forearm_ry := -0.34
+        var hand_lx := 0.08 + breath * 0.25
+        var hand_rx := 0.08 + breath * 0.25
         var chest_x := breath
 
         # Caminar: balanceo cruzado ligado EXACTAMENTE a _stride_phase.
         if _walk_blend > 0.005:
                 var sw := sin(_stride_phase)
                 var cw := cos(_stride_phase)
-                arm_lx += sw * 0.18 * _walk_blend
-                arm_rx -= sw * 0.18 * _walk_blend
-                elbow_lx += (-maxf(sw, 0.0) * 0.14 + 0.04 * cw) * _walk_blend
-                elbow_rx += (-maxf(-sw, 0.0) * 0.14 - 0.04 * cw) * _walk_blend
-                forearm_ly += cw * 0.06 * _walk_blend
-                forearm_ry += cw * 0.06 * _walk_blend
-                hand_lx += sw * 0.08 * _walk_blend
-                hand_rx -= sw * 0.08 * _walk_blend
+                arm_lx += sw * 0.14 * _walk_blend
+                arm_rx -= sw * 0.14 * _walk_blend
+                elbow_lx += (-maxf(sw, 0.0) * 0.12 + 0.03 * cw) * _walk_blend
+                elbow_rx += (-maxf(-sw, 0.0) * 0.12 - 0.03 * cw) * _walk_blend
+                forearm_ly += cw * 0.05 * _walk_blend
+                forearm_ry += cw * 0.05 * _walk_blend
+                hand_lx += sw * 0.06 * _walk_blend
+                hand_rx -= sw * 0.06 * _walk_blend
 
         # Correr: braceo atlético más cerrado y enérgico (sin invadir el centro).
         if _run_blend > 0.005:
                 var sr := sin(_stride_phase)
                 var cr := cos(_stride_phase)
-                # Sube ligeramente los antebrazos flexionados para correr.
-                arm_lx += (-0.08 + sr * 0.32) * _run_blend
-                arm_rx += (-0.08 - sr * 0.32) * _run_blend
-                arm_lz -= 0.04 * _run_blend
-                arm_rz += 0.04 * _run_blend
-                elbow_lx += (-0.28 - maxf(sr, 0.0) * 0.22 + cr * 0.06) * _run_blend
-                elbow_rx += (-0.28 - maxf(-sr, 0.0) * 0.22 - cr * 0.06) * _run_blend
-                forearm_lx -= 0.08 * _run_blend
-                forearm_rx -= 0.08 * _run_blend
-                forearm_ly += (0.14 + cr * 0.08) * _run_blend
-                forearm_ry += (-0.14 + cr * 0.08) * _run_blend
-                hand_lx += sr * 0.12 * _run_blend
-                hand_rx -= sr * 0.12 * _run_blend
-                chest_x -= 0.05 * _run_blend
+                arm_lx += (-0.04 + sr * 0.18) * _run_blend
+                arm_rx += (-0.04 - sr * 0.18) * _run_blend
+                arm_lz -= 0.03 * _run_blend
+                arm_rz += 0.03 * _run_blend
+                elbow_lx += (-0.14 - maxf(sr, 0.0) * 0.14 + cr * 0.04) * _run_blend
+                elbow_rx += (-0.14 - maxf(-sr, 0.0) * 0.14 - cr * 0.04) * _run_blend
+                forearm_lx -= 0.06 * _run_blend
+                forearm_rx -= 0.06 * _run_blend
+                forearm_ly += (0.06 + cr * 0.05) * _run_blend
+                forearm_ry += (-0.06 + cr * 0.05) * _run_blend
+                hand_lx += sr * 0.08 * _run_blend
+                hand_rx -= sr * 0.08 * _run_blend
+                chest_x -= 0.04 * _run_blend
 
         # Salto y caída: brazos se elevan y abren por equilibrio.
         if _air_blend > 0.005:
                 var jump_part := _air_blend * (1.0 - _fall_blend)
                 var fall_part := _air_blend * _fall_blend
-                arm_lx += (-0.34 * jump_part - 0.18 * fall_part)
-                arm_rx += (-0.34 * jump_part - 0.18 * fall_part)
-                arm_lz -= (0.20 * jump_part + 0.26 * fall_part)
-                arm_rz += (0.20 * jump_part + 0.26 * fall_part)
-                elbow_lx += (-0.22 * jump_part - 0.12 * fall_part)
-                elbow_rx += (-0.22 * jump_part - 0.12 * fall_part)
+                arm_lx += (-0.22 * jump_part - 0.12 * fall_part)
+                arm_rx += (-0.22 * jump_part - 0.12 * fall_part)
+                arm_lz -= (0.14 * jump_part + 0.18 * fall_part)
+                arm_rz += (0.14 * jump_part + 0.18 * fall_part)
+                elbow_lx += (-0.14 * jump_part - 0.08 * fall_part)
+                elbow_rx += (-0.14 * jump_part - 0.08 * fall_part)
 
         # Nado: brazada rítmica alternada con giro de antebrazo en agua.
         if _swim_blend > 0.005:
@@ -401,30 +421,30 @@ func _update_procedural_animation(delta: float) -> void:
                 var sr_w := sin(_swim_phase + PI)
                 var cl := cos(_swim_phase)
                 var cr_w := cos(_swim_phase + PI)
-                arm_lx += (-0.16 + sl * 0.34) * _swim_blend
-                arm_rx += (-0.16 + sr_w * 0.34) * _swim_blend
-                arm_lz -= (0.14 + maxf(cl, 0.0) * 0.22) * _swim_blend
-                arm_rz += (0.14 + maxf(cr_w, 0.0) * 0.22) * _swim_blend
-                elbow_lx += (-0.18 - maxf(-sl, 0.0) * 0.24) * _swim_blend
-                elbow_rx += (-0.18 - maxf(-sr_w, 0.0) * 0.24) * _swim_blend
-                hand_lx += cl * 0.18 * _swim_blend
-                hand_rx += cr_w * 0.18 * _swim_blend
+                arm_lx += (-0.12 + sl * 0.24) * _swim_blend
+                arm_rx += (-0.12 + sr_w * 0.24) * _swim_blend
+                arm_lz -= (0.12 + maxf(cl, 0.0) * 0.18) * _swim_blend
+                arm_rz += (0.12 + maxf(cr_w, 0.0) * 0.18) * _swim_blend
+                elbow_lx += (-0.14 - maxf(-sl, 0.0) * 0.18) * _swim_blend
+                elbow_rx += (-0.14 - maxf(-sr_w, 0.0) * 0.18) * _swim_blend
+                hand_lx += cl * 0.14 * _swim_blend
+                hand_rx += cr_w * 0.14 * _swim_blend
 
         # Agacharse: postura recogida y estable.
         if _crouch_blend > 0.005:
-                arm_lx += 0.10 * _crouch_blend
-                arm_rx += 0.10 * _crouch_blend
-                elbow_lx -= 0.16 * _crouch_blend
-                elbow_rx -= 0.16 * _crouch_blend
-                arm_lz += 0.05 * _crouch_blend
-                arm_rz -= 0.05 * _crouch_blend
+                arm_lx += 0.06 * _crouch_blend
+                arm_rx += 0.06 * _crouch_blend
+                elbow_lx -= 0.12 * _crouch_blend
+                elbow_rx -= 0.12 * _crouch_blend
+                arm_lz += 0.04 * _crouch_blend
+                arm_rz -= 0.04 * _crouch_blend
 
         # Absorción de impacto al aterrizar (sincronizada con _land_dip y sonido).
         if _land_dip > 0.001:
-                arm_lx += _land_dip * 0.32
-                arm_rx += _land_dip * 0.32
-                elbow_lx -= _land_dip * 0.45
-                elbow_rx -= _land_dip * 0.45
+                arm_lx += _land_dip * 0.22
+                arm_rx += _land_dip * 0.22
+                elbow_lx -= _land_dip * 0.30
+                elbow_rx -= _land_dip * 0.30
 
         _bone_euler(BONE_CHEST, chest_x, 0.0, 0.0)
         _bone_euler(BONE_ARM_L, arm_lx, arm_ly, arm_lz)
@@ -440,7 +460,13 @@ func _update_procedural_animation(delta: float) -> void:
 # ---------------------------------------------------------------- bucles
 func _process(delta: float) -> void:
         if not _calibrated:
-                _calibrate_viewmodel()
+                _apply_idle_pose()
+                _calibration_frames += 1
+                if _calibration_frames >= 2:
+                        _calibrate_viewmodel()
+                else:
+                        view_model.visible = false
+                        return
         view_model.visible = get_viewport().get_camera_3d() == camera
 
         # Inercia suave al girar la cámara (look sway).
@@ -627,9 +653,9 @@ func _update_surface_type() -> void:
                 return
         var x := global_position.x
         var z := global_position.z
-        var patch := 0.5 + 0.5 * sin(x * 0.55 + sin(z * 0.78) * 1.8) \
-                        * sin(z * 0.49 + sin(x * 0.67) * 1.5)
-        if patch > 0.52:
+        var patch := 0.5 + 0.25 * sin(x * 0.13 + sin(z * 0.09) * 1.6) \
+                        + 0.25 * cos(z * 0.11 - cos(x * 0.08) * 1.4)
+        if patch > 0.62:
                 surface_type = "soil"
         else:
                 surface_type = "grass"

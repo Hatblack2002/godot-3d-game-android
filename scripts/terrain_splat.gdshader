@@ -58,19 +58,23 @@ void fragment() {
     rock_w = max(rock_w, smoothstep(0.70, 0.88, alt));
     rock_w *= (1.0 - sand_w * 0.85);
 
-    // Anillos de media ladera y núcleos orgánicos de tierra en el interior
-    // (sin inundar las llanuras bajas de barro).
-    float ring = smoothstep(0.08, 0.13, slope) * (1.0 - smoothstep(0.22, 0.32, slope));
+    // Anillos de media ladera y claros orgánicos de tierra (warpeados por macro
+    // + rotos por detalle real, sin franjas sinusoidales repetitivas).
+    float ring = smoothstep(0.08, 0.14, slope) * (1.0 - smoothstep(0.22, 0.32, slope));
     float meadow = smoothstep(0.30, 0.46, alt)
             * (1.0 - smoothstep(0.58, 0.78, alt))
             * (1.0 - smoothstep(0.10, 0.18, slope));
-    float patch = 0.5 + 0.5 * sin(world_pos.x * 0.55 + sin(world_pos.z * 0.78) * 1.8)
-                        * sin(world_pos.z * 0.49 + sin(world_pos.x * 0.67) * 1.5);
-    float soil_core = smoothstep(0.52, 0.74, patch);
-    float soil_w = smoothstep(0.56, 0.80, macro) * 0.65;
-    soil_w *= (1.0 - meadow * 0.85);
+    float organic_patch = clamp(
+            macro * 0.56
+            + detail_raw * 0.24
+            + (0.5 + 0.25 * sin(world_pos.x * 0.13 + macro * 5.2)
+                   + 0.25 * cos(world_pos.z * 0.11 - macro * 4.6)) * 0.20,
+            0.0, 1.0);
+    float soil_core = smoothstep(0.55, 0.73, organic_patch);
+    float soil_w = smoothstep(0.54, 0.78, macro) * 0.65;
+    soil_w *= (1.0 - meadow * 0.78);
     soil_w = max(soil_w, ring * 0.80);
-    soil_w = max(soil_w, soil_core * (1.0 - smoothstep(0.20, 0.32, slope)) * 0.88);
+    soil_w = max(soil_w, soil_core * (1.0 - smoothstep(0.20, 0.32, slope)) * 0.86);
     soil_w *= (1.0 - rock_w) * (1.0 - sand_w);
 
     float grass_w = max(1.0 - sand_w - soil_w - rock_w, 0.0);
