@@ -51,11 +51,9 @@ func _process(delta: float) -> void:
                                 Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
                 var objects := int(Performance.get_monitor(
                                 Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
-                var vertices := int(Performance.get_monitor(
-                                Performance.RENDER_TOTAL_VERTICES_IN_FRAME))
-                print("PERF fps=%d draw_calls=%d primitives=%d objects=%d vertices=%d" % [
+                print("PERF fps=%d draw_calls=%d primitives=%d objects=%d" % [
                                 Engine.get_frames_per_second(), draw_calls,
-                                primitives, objects, vertices])
+                                primitives, objects])
 
 func _moving_average_fps() -> float:
         # Media móvil de 5 s (orden técnica punto 3): muestra y descarta

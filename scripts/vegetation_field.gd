@@ -526,7 +526,7 @@ func _prepare_impostors() -> void:
         if _tree_fields.is_empty():
                 return
         for field_name in _tree_fields:
-                var texture := _bake_tree_impostor(field_name)
+                var texture := await _bake_tree_impostor(field_name)
                 if texture == null:
                         continue
                 var material := StandardMaterial3D.new()
@@ -641,7 +641,8 @@ func _create_tree_sector_multimeshes(field_name: String, mesh: ArrayMesh,
                 impostor.mesh = _tree_impostor_mesh
                 impostor.instance_count = list.size()
                 var tree_height := maxf(aabb.size.y, 2.0)
-                var tree_width := maxf(aabb.size.x, aabb.size.z, tree_height * 0.5) * 1.18
+                var tree_width := maxf(maxf(aabb.size.x, aabb.size.z),
+                                tree_height * 0.5) * 1.18
                 for i in range(list.size()):
                         var xf: Transform3D = list[i]
                         var base := xf.origin
