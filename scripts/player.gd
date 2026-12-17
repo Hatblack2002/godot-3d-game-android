@@ -60,8 +60,8 @@ const VM_Z_CLIP := 0.40
 # de verdad se usará: los capturas de CI (compat) y el teléfono (mobile)
 # muestran LA MISMA composición.
 const HANDS_NDC_X := 0.48
-const HANDS_NDC_Y := -0.61
-const HANDS_DEPTH := 0.55      # profundidad de vista de las manos
+const HANDS_NDC_Y := -0.78
+const HANDS_DEPTH := 0.62      # profundidad de vista de las manos
 const BONE_ARM_L := "arm.L_01"
 const BONE_ARM_R := "arm.R_021"
 const BONE_ELBOW_L := "elbow.L_02"
@@ -295,17 +295,17 @@ func _update_procedural_animation(delta: float) -> void:
                 _bone_delta(BONE_ARM_R, Vector3.RIGHT, breathing * 0.5)
         elif state == "walk":
                 var phase := _anim_time * TAU / (WALK_STEP_INTERVAL * 2.0)
-                _bone_delta(BONE_ARM_L, Vector3.RIGHT, sin(phase) * 0.16)
-                _bone_delta(BONE_ARM_R, Vector3.RIGHT, -sin(phase) * 0.16)
-                _bone_delta(BONE_ELBOW_L, Vector3.RIGHT, maxf(sin(phase) * 0.10, 0.0) + 0.05)
-                _bone_delta(BONE_ELBOW_R, Vector3.RIGHT, maxf(-sin(phase) * 0.10, 0.0) + 0.05)
+                _bone_delta(BONE_ARM_L, Vector3.RIGHT, sin(phase) * 0.12)
+                _bone_delta(BONE_ARM_R, Vector3.RIGHT, -sin(phase) * 0.12)
+                _bone_delta(BONE_ELBOW_L, Vector3.RIGHT, maxf(sin(phase) * 0.08, 0.0) + 0.05)
+                _bone_delta(BONE_ELBOW_R, Vector3.RIGHT, maxf(-sin(phase) * 0.08, 0.0) + 0.05)
         elif state == "run":
                 var phase := _anim_time * TAU / (RUN_STEP_INTERVAL * 2.0)
-                _bone_delta(BONE_ARM_L, Vector3.RIGHT, sin(phase) * 0.34)
-                _bone_delta(BONE_ARM_R, Vector3.RIGHT, -sin(phase) * 0.34)
-                _bone_delta(BONE_ELBOW_L, Vector3.RIGHT, maxf(sin(phase) * 0.18, 0.0) + 0.12)
-                _bone_delta(BONE_ELBOW_R, Vector3.RIGHT, maxf(-sin(phase) * 0.18, 0.0) + 0.12)
-                _bone_delta(BONE_CHEST, Vector3.RIGHT, -0.05)
+                _bone_delta(BONE_ARM_L, Vector3.RIGHT, sin(phase) * 0.22)
+                _bone_delta(BONE_ARM_R, Vector3.RIGHT, -sin(phase) * 0.22)
+                _bone_delta(BONE_ELBOW_L, Vector3.RIGHT, maxf(sin(phase) * 0.14, 0.0) + 0.12)
+                _bone_delta(BONE_ELBOW_R, Vector3.RIGHT, maxf(-sin(phase) * 0.14, 0.0) + 0.12)
+                _bone_delta(BONE_CHEST, Vector3.RIGHT, -0.04)
         elif state == "jump":
                 # Brazos arriba y abiertos al despegar.
                 _bone_delta(BONE_ARM_L, Vector3.RIGHT, -0.55)

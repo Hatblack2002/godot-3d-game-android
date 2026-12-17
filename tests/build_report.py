@@ -474,12 +474,16 @@ def main() -> None:
     ]
 
     # ORDEN 0.7: condiciones de cierre del Bloque A (celdas VERDE/ROJO/PENDIENTE)
-    perf_match = re.findall(r"PERF fps=(\d+) draw_calls=(\d+) primitives=(\d+) objects=(\d+)", text)
-    scale_ok = "PASS" in (ROOT / "scene-probe.log").read_text(errors="replace") if probe_path.is_file() else False
+    perf_match = re.findall(r"PERF fps=(\d+) draw_calls=(\d+) primitives=(\d+) objects=(\d+) mem=([\d.]+) MB \((\w+)\)", text)
+    scale_ok = (probe_fields.get("capsule_ok") == "true"
+                and probe_fields.get("eye_ok") == "true"
+                and "SCALE_AUDIT kind=grass" in (ROOT / "scene-probe.log").read_text(errors="replace")
+                if probe_path.is_file() else False)
     scale_state = "VERDE" if scale_ok else "PENDIENTE"
     impostor_match = re.search(r"IMPOSTOR baked=(\d+) size=(\d+)", text)
     spawn_match = re.search(r"SPAWN_AUDIT mode=(\w+) (.*) position=([\-\d.,]+)", text)
-    mem_source_match = re.search(r"MEM: ([\d.]+) MB \((\w+)\)", text)
+    mem_source_match = re.search(r"PERF .*mem=[\d.]+ MB \((\w+)\)", text)
+    mem_value_match = re.search(r"PERF .*mem=([\d.]+) MB \((\w+)\)", text)
     water_white_state = "PENDIENTE"
     if "WATER_WHITE ocean-swim=" in text:
         ww = re.search(r"WATER_WHITE ocean-swim=([\d.]+)% \(maximo ([\d.]+)%\)", text)
@@ -507,9 +511,10 @@ def main() -> None:
         f"IMPOSTOR baked={impostor_match.group(1) if impostor_match else '?'}, "
         f"PERF draws/prims en capture.log; cifras antes/después en el informe del agente |",
         f"| 5 | MEM medible en el Android exportado | "
-        f"{'VERDE' if mem_source_match else 'PENDIENTE'} | "
+        f"{'VERDE' if mem_source_match and mem_source_match.group(1) != 'unavailable' else 'PENDIENTE'} | "
         f"cadena /proc/self/status VmRSS -> OS.get_memory_info -> monitor "
-        f"(fuente: {mem_source_match.group(2) if mem_source_match else 'sin log'}) |",
+        f"(fuente: {mem_source_match.group(1) if mem_source_match else 'sin log'}, "
+        f"{mem_value_match.group(1) + ' MB' if mem_value_match else '?'}) |",
         f"| 6 | Control: joystick flotante + zona muerta, sensibilidad ajustable, "
         f"multitoque, 4 botones, sin toques fantasma | {buttons_state} | SCENE_PROBE "
         f"buttons/joystick_floating/slider; estado real de multitoque requiere teléfono |",
