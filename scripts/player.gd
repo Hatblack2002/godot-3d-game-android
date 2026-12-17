@@ -59,8 +59,8 @@ const VM_Z_CLIP := 0.40
 # Mobile), así que los targets se calculan POR RENDERER con la proyección que
 # de verdad se usará: los capturas de CI (compat) y el teléfono (mobile)
 # muestran LA MISMA composición.
-const HANDS_NDC_X := 0.48
-const HANDS_NDC_Y := -0.78
+const HANDS_NDC_X := 0.55
+const HANDS_NDC_Y := -0.85
 const HANDS_DEPTH := 0.62      # profundidad de vista de las manos
 const BONE_ARM_L := "arm.L_01"
 const BONE_ARM_R := "arm.R_021"
@@ -106,6 +106,7 @@ func _ready() -> void:
         touch_controls.name = "TouchControls"
         touch_controls.player = self
         add_child(touch_controls)
+        _setup_projection_targets()
         _setup_visual()
         pitch_node.rotation.x = camera_pitch
         rotation.y = camera_yaw
@@ -258,10 +259,24 @@ func _calibrate_viewmodel() -> void:
         view_model.position = target_mid - mid
         _vm_base_position = view_model.position
         _calibrated = true
-        print("VM_CALIBRATED scale=%.3f sep=%.3f pos=%.2f,%.2f,%.2f hands_ndc=%.2f,%.2f" % [
+        # Proyeccion REAL de las munecas con la camara activa (pixeles y
+        # fracciones de pantalla): evidencia directa de la composicion.
+        var idx_l2 := _arms_skeleton.find_bone(BONE_HAND_L)
+        var idx_r2 := _arms_skeleton.find_bone(BONE_HAND_R)
+        var wrist_l := (_arms_skeleton.global_transform
+                        * _arms_skeleton.get_bone_global_pose(idx_l2)).origin
+        var wrist_r := (_arms_skeleton.global_transform
+                        * _arms_skeleton.get_bone_global_pose(idx_r2)).origin
+        var vp_size := view_model.get_viewport().get_visible_rect().size
+        var px_l := camera.unproject_position(wrist_l)
+        var px_r := camera.unproject_position(wrist_r)
+        print("VM_CALIBRATED scale=%.3f sep=%.3f pos=%.2f,%.2f,%.2f hands_ndc=%.2f,%.2f wrists_px=%.2f,%.2f|%.2f,%.2f (%.2f,%.2f|%.2f,%.2f frac)" % [
                         scale, separation, view_model.position.x,
                         view_model.position.y, view_model.position.z,
-                        HANDS_NDC_X, HANDS_NDC_Y])
+                        HANDS_NDC_X, HANDS_NDC_Y,
+                        px_l.x, px_l.y, px_r.x, px_r.y,
+                        px_l.x / maxf(vp_size.x, 1.0), px_l.y / maxf(vp_size.y, 1.0),
+                        px_r.x / maxf(vp_size.x, 1.0), px_r.y / maxf(vp_size.y, 1.0)])
 
 
 # ------------------------------------------------------- animación procedural
