@@ -38,6 +38,10 @@ const WaterShader := preload("res://scripts/water.gdshader")
 const VegetationFieldScript := preload("res://scripts/vegetation_field.gd")
 const GrassFieldScript := preload("res://scripts/grass_field.gd")
 const CollisionManagerScript := preload("res://scripts/collision_manager.gd")
+const AmbientAudioScript := preload("res://scripts/ambient_audio.gd")
+const AnimalManagerScript := preload("res://scripts/animal_manager.gd")
+const BirdManagerScript := preload("res://scripts/bird_manager.gd")
+const CabinScript := preload("res://scripts/cabin.gd")
 
 var noise_plains := FastNoiseLite.new()
 var noise_detail := FastNoiseLite.new()
@@ -73,6 +77,8 @@ func _ready() -> void:
         _create_vegetation()
         _create_collision_manager()
         _create_grass()
+        _create_cabins()
+        _create_bloque_b_managers()
 
 
 func _setup_noise() -> void:
@@ -573,6 +579,39 @@ func _create_grass() -> void:
         grass.name = "GrassField"
         grass.player = player
         add_child(grass)
+
+
+func _create_cabins() -> void:
+        # ORDEN 0.7 punto 11: DOS cabañas enterables cerca del spawn (agua y
+        # árboles alrededor), sobre terreno llano.
+        var spawn := spawn_position
+        var offsets := [Vector3(26.0, 0, 18.0), Vector3(-34.0, 0, 30.0)]
+        var built := 0
+        for offset in offsets:
+                var position := spawn + offset
+                var ground := height_at(position.x, position.z)
+                if ground < 1.5 or slope_angle_deg(position.x, position.z) > 6.0:
+                        continue
+                var cabin := CabinScript.new()
+                cabin.name = "Cabin%d" % (built + 1)
+                cabin.position = Vector3(position.x, ground + 0.05, position.z)
+                cabin.rotation.y = float(built) * 1.1
+                add_child(cabin)
+                built += 1
+        print("CABINS built=%d" % built)
+
+
+func _create_bloque_b_managers() -> void:
+        # ORDEN 0.7 puntos 8, 9 y 10: ambiente, ciervos y aves (pooling).
+        var ambient := AmbientAudioScript.new()
+        ambient.name = "AmbientAudio"
+        add_child(ambient)
+        var animals := AnimalManagerScript.new()
+        animals.name = "AnimalManager"
+        add_child(animals)
+        var birds := BirdManagerScript.new()
+        birds.name = "BirdManager"
+        add_child(birds)
 
 
 func _physics_process(delta: float) -> void:

@@ -41,16 +41,16 @@ const IMPOSTOR_TEX_SIZE := 256
 #   flores ~0.41 m nativas (sin cambio). Orden 0.7 punto 4: MAS árboles y
 #   arbustos (el mundo debe verse vivo); el coste lo absorben los impostores.
 const FIELDS := [
-        ["Pines", "glb:tree_b", 900, 2.8, 34.0, 30.0, 0.30, 12345, true, 14.0, "tree", true],
-        ["BroadleafTrees", "glb:tree_a", 700, 1.6, 14.0, 26.0, 0.30, 23456, true, 9.0, "tree", true],
-        ["ShrubsA", "glb:shrub_a", 900, 1.2, 28.0, 34.0, 0.30, 34567, false, 1.15, "", false],
-        ["ShrubsB", "glb:shrub_b", 800, 1.2, 26.0, 30.0, 0.30, 45678, false, 1.12, "", false],
-        ["RocksA", "glb:rock_a", 200, 0.7, 40.0, 85.0, 1.28, 54321, true, 1.2, "rock", false],
-        ["RocksB", "glb:rock_b", 200, 0.7, 40.0, 85.0, 1.28, 65432, true, 1.2, "rock", false],
-        ["RocksC", "glb:rock_c", 200, 0.7, 40.0, 80.0, 1.28, 76543, true, 1.2, "rock", false],
-        ["FlowersWhite", "proto:FlowerWhite", 700, 1.2, 9.0, 18.0, 0.40, 87654, false, 1.0, "", false],
-        ["FlowersYellow", "proto:FlowerYellow", 550, 1.2, 9.0, 18.0, 0.40, 97654, false, 1.0, "", false],
-        ["FlowersRed", "proto:FlowerRed", 480, 1.2, 9.0, 18.0, 0.40, 98765, false, 1.0, "", false],
+        ["Pines", "glb:tree_b", 500, 2.8, 34.0, 30.0, 0.30, 12345, true, 14.0, "tree", true],
+        ["BroadleafTrees", "glb:tree_a", 400, 1.6, 14.0, 26.0, 0.30, 23456, true, 9.0, "tree", true],
+        ["ShrubsA", "glb:shrub_a", 600, 1.2, 28.0, 34.0, 0.30, 34567, false, 1.15, "", false],
+        ["ShrubsB", "glb:shrub_b", 550, 1.2, 26.0, 30.0, 0.30, 45678, false, 1.12, "", false],
+        ["RocksA", "glb:rock_a", 180, 0.7, 40.0, 85.0, 1.28, 54321, true, 1.2, "rock", false],
+        ["RocksB", "glb:rock_b", 180, 0.7, 40.0, 85.0, 1.28, 65432, true, 1.2, "rock", false],
+        ["RocksC", "glb:rock_c", 180, 0.7, 40.0, 80.0, 1.28, 76543, true, 1.2, "rock", false],
+        ["FlowersWhite", "proto:FlowerWhite", 500, 1.2, 9.0, 18.0, 0.40, 87654, false, 1.0, "", false],
+        ["FlowersYellow", "proto:FlowerYellow", 400, 1.2, 9.0, 18.0, 0.40, 97654, false, 1.0, "", false],
+        ["FlowersRed", "proto:FlowerRed", 350, 1.2, 9.0, 18.0, 0.40, 98765, false, 1.0, "", false],
 ]
 
 var world: Node3D

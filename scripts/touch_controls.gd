@@ -55,13 +55,30 @@ Brazos en primera persona — "FP arms" de DJMaasen
 Vegetación y prototipos — Quaternius "Stylized Nature MegaKit"
   Licencia: CC0 1.0 Universal — https://quaternius.com
 
+Ciervos animados — Quaternius "Ultimate Animated Animals"
+  Licencia: CC0 1.0 Universal — https://quaternius.com
+
+Aves — CodePawl "Pixel Atlas GLB"
+  Licencia: CC0 1.0 Universal
+
+Cabaña (paredes/piso/puerta/techo/props) — KayKit "Dungeon"
+Mobiliario — KayKit "Furniture"
+  Licencia: CC0 1.0 Universal — https://kaylousberg.com
+
 Texturas de terreno — ambientCG (Grass001, Ground048, Ground037,
   Ground014, Rock063) — Licencia: CC0 1.0 Universal
   https://ambientcg.com
 
+Audio ambiental (CC0 1.0, OpenGameArt):
+  Viento "wind woosh loop" — SketchMan3
+  Aves "bird chirping sounds" — syncopika
+  Grillos "crickets ambient loopable" — Wolfgang_
+  Olas "alkaibeach wave 01" — jasinski
+  Pasos "Fantozzi's Footsteps (Grass/Sand & Stone)" — Fantozzi
+  Salto "woosh4" — Kenney Foley Sounds (kenney.nl, CC0)
+
 Pasos y agua — OpenGameArt "Footsteps" (GboxMikeFozzy) y
   "40 CC0 water / splash / slime SFX" — Licencia: CC0 1.0 Universal
-  https://opengameart.org
 
 Motor: Godot Engine 4.8 — godotengine.org
 """

@@ -68,10 +68,12 @@ jobs:
       # original de Sketchfab exige sesion: espejo + SHA doble en el manifiesto).
       - name: Verify versioned game assets match the manifest (fresh download, no cache)
         run: |
-          rm -rf assets/vegetation assets/arms assets/audio
+          rm -rf assets/vegetation assets/arms assets/audio assets/animals assets/birds assets/building assets/furniture
           python3 scripts/download_ambientcg.py
           python3 tools/download_vegetation.py
           python3 tools/download_arms.py
+          python3 tools/download_bloque_b.py
+          python3 tools/download_ambient_audio.py
 
       - name: Import and process project in Godot
         run: |
@@ -168,11 +170,19 @@ jobs:
           test -s artifacts/spawn.png
           test -s artifacts/map-overview.png
           test -s artifacts/diagnostic-aerial.png
+          test -s artifacts/cabin-interior.png
+          test -s artifacts/animals.png
+          test -s artifacts/birds.png
           SAVED=$(grep -c "SCREENSHOT_SAVED" capture.log || true)
-          if [ "$SAVED" -lt 12 ]; then
-            echo "Capturas guardadas: $SAVED (se exigen 12)"
+          if [ "$SAVED" -lt 15 ]; then
+            echo "Capturas guardadas: $SAVED (se exigen 15)"
             exit 1
           fi
+          grep -q "DOOR_TEST open_close=true" capture.log
+          grep -q "DEER_CAPTURE visible_nodes=3" capture.log
+          grep -q "BIRDS_CAPTURE visible_nodes=6" capture.log
+          grep -q "AMBIENT_SETUP buses=Ambient|SFX" capture.log
+          grep -q "STEPS_SURFACES grass=ok" capture.log
           grep -q "FP_CAPTURE .*is_player_camera=true" capture.log
           grep -q "VM_CAPTURE calibrated=true" capture.log
           if ! grep -qE "ARMS_FRUSTUM left=true right=true" capture.log; then
@@ -219,6 +229,11 @@ jobs:
       - name: Validate ProtonScatter vegetation, GLB prototypes and foliage wind
         run: |
           python3 tests/validate_vegetation.py
+
+      # ORDEN 0.7 Bloque B: vida del mundo (ambiente, aves, ciervos, cabañas).
+      - name: Validate world life (orden 0.7 puntos 8-11)
+        run: |
+          python3 tests/validate_bloque_b.py
 
       - name: Export Android ARM64 release APK (gate duro, max 50 MB)
         run: |

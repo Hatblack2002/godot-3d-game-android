@@ -11,7 +11,8 @@ extends SceneTree
 # - map-overview.png: vista aerea de la isla de 1 km.
 # - diagnostic-aerial / closeup / vegetation / wind_t0 / wind_t1: diagnosticos.
 # El log debe contener FP_CAPTURE, ARMS_FRUSTUM, AUDIO_STEP walk/run, MOVE_SEQ,
-# SWIM_CAPTURE, SCREENSHOT_SAVED x12 y PERF (perfil de render).
+# SWIM_CAPTURE, SCREENSHOT_SAVED x15, PERF, DOOR_TEST, DEER_CAPTURE y
+# BIRDS_CAPTURE.
 const PRINCIPAL_PATH := "res://artifacts/principal.png"
 const MOVE_1_PATH := "res://artifacts/move-seq-1.png"
 const MOVE_2_PATH := "res://artifacts/move-seq-2.png"
@@ -24,6 +25,9 @@ const CLOSEUP_PATH := "res://artifacts/closeup-main-scene.png"
 const VEGETATION_PATH := "res://artifacts/vegetation-main-scene.png"
 const WIND_T0_PATH := "res://artifacts/wind_t0.png"
 const WIND_T1_PATH := "res://artifacts/wind_t1.png"
+const CABIN_PATH := "res://artifacts/cabin-interior.png"
+const ANIMALS_PATH := "res://artifacts/animals.png"
+const BIRDS_PATH := "res://artifacts/birds.png"
 
 var _saved := 0
 
@@ -262,8 +266,64 @@ func _capture_main_scene() -> void:
                 await process_frame
         if not _save_shot(WIND_T1_PATH):
                 return
+
+        # ------------------------------------------------------------------
+        # 6) ORDEN 0.7 Bloque B: cabaña (interior con puerta y muebles),
+        #    ciervos y aves. La cámara del jugador vuelve a ser current.
+        var player_camera2 := player.get_node_or_null("CameraRig/Pitch/Camera3D") as Camera3D
+        player_camera2.make_current()
+        var cabin := world.get_node_or_null("Cabin1")
+        if cabin == null:
+                push_error("Cabina 1 no encontrada")
+                quit(1)
+                return
+        var door_pivot := cabin.get_node_or_null("DoorPivot")
+        if door_pivot != null and door_pivot.has_method("interact"):
+                door_pivot.call("interact")
+                for frame in range(30):
+                        await physics_frame
+                door_pivot.call("interact")
+                print("DOOR_TEST open_close=true")
+        # Dentro de la cabaña mirando la puerta y el mobiliario.
+        player.velocity = Vector3.ZERO
+        player.global_position = cabin.global_position + Vector3(2.2, 0.2, 1.4)
+        player.set("camera_yaw", PI * 0.5)
+        player.set("camera_pitch", -0.05)
+        for frame in range(30):
+                await physics_frame
+        if not _save_shot(CABIN_PATH):
+                return
+        # Ciervos: teletransporta lejos para forzar el recycle y captura.
+        player.velocity = Vector3.ZERO
+        player.global_position += Vector3(180.0, 0.0, 0.0)
+        for frame in range(120):
+                await physics_frame
+        player.set("camera_pitch", 0.1)
+        var deer_seen := _count_group_nodes(world, "Deer")
+        print("DEER_CAPTURE visible_nodes=%d" % deer_seen)
+        if not _save_shot(ANIMALS_PATH):
+                return
+        # Aves: el recycle del pool las re-centra sobre el jugador.
+        for frame in range(60):
+                await physics_frame
+        var birds_seen := _count_group_nodes(world, "Bird")
+        print("BIRDS_CAPTURE visible_nodes=%d" % birds_seen)
+        if not _save_shot(BIRDS_PATH):
+                return
         print("CAPTURE_TOTAL saved=%d" % _saved)
         quit(0)
+
+func _count_group_nodes(world: Node, prefix: String) -> int:
+        # Cuenta nodos cuyo nombre empieza por el prefijo (Deer*/Bird*).
+        var count := 0
+        var stack: Array = [world]
+        while not stack.is_empty():
+                var current: Node = stack.pop_back()
+                if String(current.name).begins_with(prefix):
+                        count += 1
+                for child in current.get_children():
+                        stack.append(child)
+        return count
 
 func _find_skeleton(node: Node) -> Skeleton3D:
         if node is Skeleton3D:

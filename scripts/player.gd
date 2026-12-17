@@ -85,6 +85,11 @@ var _hand_target_z := -0.55
 @onready var run_steps: AudioStreamPlayer = $RunStepPlayer
 @onready var swim_audio: AudioStreamPlayer = $SwimPlayer
 
+# ORDEN 0.7 punto 8: pasos por superficie (pasto/tierra/roca/agua).
+var _surface_streams: Dictionary = {}
+var _jump_stream: AudioStream
+var _land_stream: AudioStream
+
 var _arms_skeleton: Skeleton3D
 var _bone_rest: Dictionary = {}      # bone_idx -> Quaternion reposo
 var _calibrated := false
@@ -122,6 +127,22 @@ func _ready() -> void:
                         "ok" if walk_steps.stream != null else "missing",
                         "ok" if run_steps.stream != null else "missing",
                         "ok" if swim_audio.stream != null else "missing"])
+        _surface_streams = {
+                "grass": load("res://assets/audio_ambient/steps_grass.ogg"),
+                "soil": load("res://assets/audio/walk_step.ogg"),
+                "rock": load("res://assets/audio_ambient/steps_rock.ogg"),
+                "sand": load("res://assets/audio_ambient/steps_grass.ogg"),
+                "water": load("res://assets/audio_ambient/steps_water.ogg"),
+        }
+        _jump_stream = load("res://assets/audio_ambient/jump.ogg")
+        _land_stream = load("res://assets/audio_ambient/land.ogg")
+        print("STEPS_SURFACES grass=%s soil=%s rock=%s water=%s jump=%s land=%s" % [
+                        "ok" if _surface_streams["grass"] != null else "missing",
+                        "ok" if _surface_streams["soil"] != null else "missing",
+                        "ok" if _surface_streams["rock"] != null else "missing",
+                        "ok" if _surface_streams["water"] != null else "missing",
+                        "ok" if _jump_stream != null else "missing",
+                        "ok" if _land_stream != null else "missing"])
 
 
 func _setup_visual() -> void:
@@ -453,7 +474,11 @@ func _update_animation() -> void:
 func _land_detection() -> void:
         if is_on_floor() and not _was_on_floor and velocity.y <= 0.0:
                 _land_dip = clampf(absf(velocity.y) * 0.14, 0.08, 0.5)
-                print("LAND_IMPACT speed=%.2f" % absf(velocity.y))
+                if _land_stream != null:
+                        run_steps.stream = _land_stream
+                        run_steps.pitch_scale = 0.9
+                        run_steps.play()
+                print("LAND_IMPACT speed=%.2f surface=%s" % [absf(velocity.y), surface_type])
         _was_on_floor = is_on_floor()
 
 
@@ -531,14 +556,22 @@ func _update_steps(delta: float) -> void:
         if _step_timer < interval:
                 return
         _step_timer = 0.0
+        var surface_stream: AudioStream = _surface_streams.get(surface_type,
+                        _surface_streams["grass"])
+        var pitch := 1.0
         if running:
+                run_steps.stream = surface_stream
+                run_steps.pitch_scale = 1.22   # correr: mismo golpe, timbre mas alto
                 run_steps.play()
-                print("AUDIO_STEP=run speed=%.2f cadence=%.2f surface=%s" % [
-                                hspeed, RUN_STEP_INTERVAL, surface_type])
+                pitch = 1.22
+                print("AUDIO_STEP=run speed=%.2f cadence=%.2f surface=%s pitch=%.2f" % [
+                                hspeed, RUN_STEP_INTERVAL, surface_type, pitch])
         else:
+                walk_steps.stream = surface_stream
+                walk_steps.pitch_scale = 1.0
                 walk_steps.play()
-                print("AUDIO_STEP=walk speed=%.2f cadence=%.2f surface=%s" % [
-                                hspeed, WALK_STEP_INTERVAL, surface_type])
+                print("AUDIO_STEP=walk speed=%.2f cadence=%.2f surface=%s pitch=%.2f" % [
+                                hspeed, WALK_STEP_INTERVAL, surface_type, pitch])
 
 
 func jump() -> void:
@@ -546,6 +579,10 @@ func jump() -> void:
                 return
         if is_on_floor():
                 velocity.y = jump_velocity
+                if _jump_stream != null:
+                        walk_steps.stream = _jump_stream
+                        walk_steps.pitch_scale = 1.0
+                        walk_steps.play()
                 print("JUMP_START from_y=%.2f" % global_position.y)
 
 

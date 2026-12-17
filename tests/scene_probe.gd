@@ -174,6 +174,28 @@ func _probe() -> void:
         if field != null and field.get("props_registry") != null:
             props_registered = (field.get("props_registry") as Array).size()
 
+    # ORDEN 0.7 Bloque B: vida del mundo (puntos 8-11).
+    var ambient := world.get_node_or_null("AmbientAudio")
+    var animal_manager := world.get_node_or_null("AnimalManager")
+    var bird_manager := world.get_node_or_null("BirdManager")
+    var cabin_count := 0
+    var npc_slots := 0
+    var door_interactive := false
+    var stack: Array = [world]
+    while not stack.is_empty():
+        var current: Node = stack.pop_back()
+        if String(current.name).begins_with("Cabin"):
+            cabin_count += 1
+        if String(current.name).begins_with("npc_slot_"):
+            npc_slots += 1
+        if current.is_in_group("interactable") and current.has_method("interact"):
+            door_interactive = true
+        for child in current.get_children():
+            stack.append(child)
+    var bloque_b_ok := ambient != null and animal_manager != null \
+            and bird_manager != null and cabin_count >= 1 and npc_slots >= 2 \
+            and door_interactive
+
     var capsule_ok := absf(capsule_height - 1.75) < 0.01
     var eye_ok := absf(eye_height - 1.65) < 0.01
     var ok := player != null and fp_camera and aerial_not_current \
@@ -189,8 +211,9 @@ func _probe() -> void:
             and capsule_ok and eye_ok and heightmap != null \
             and ocean and far_mesh and border_walls == 4 and world_floor \
             and grass_field != null and grass_built \
-            and collision_manager and props_registered > 0
-    print("SCENE_PROBE player=%s cameras=%d fp_camera=%s aerial_not_current=%s arms_viewmodel=%s arms_mesh=%s arms_bones=%d no_knight_body=%s vm_fov_override=%s vm_z_clip=%s no_depth_test_off=%s vm_calibrated=%s procedural_anim=%s interact_ray=%s crouch=%s force_run=%s walk_audio=%s run_audio=%s swim_audio=%s hud=%s mem_real=%s touch_controls=%s buttons=%d settings=%s credits=%s slider=%s credits_djmaasen=%s joystick_floating=%s dead_zone=%.2f capsule_height=%.2f capsule_ok=%s eye_height=%.2f eye_ok=%s heightmap=%s ocean=%s far_mesh=%s border_walls=%d world_floor=%s grass_field=%s grass_built=%s collision_manager=%s props=%d ok=%s" % [
+            and collision_manager and props_registered > 0 \
+            and bloque_b_ok
+    print("SCENE_PROBE player=%s cameras=%d fp_camera=%s aerial_not_current=%s arms_viewmodel=%s arms_mesh=%s arms_bones=%d no_knight_body=%s vm_fov_override=%s vm_z_clip=%s no_depth_test_off=%s vm_calibrated=%s procedural_anim=%s interact_ray=%s crouch=%s force_run=%s walk_audio=%s run_audio=%s swim_audio=%s hud=%s mem_real=%s touch_controls=%s buttons=%d settings=%s credits=%s slider=%s credits_djmaasen=%s joystick_floating=%s dead_zone=%.2f capsule_height=%.2f capsule_ok=%s eye_height=%.2f eye_ok=%s heightmap=%s ocean=%s far_mesh=%s border_walls=%d world_floor=%s grass_field=%s grass_built=%s collision_manager=%s props=%d ambient=%s animals=%s birds=%s cabins=%d npc_slots=%d door=%s bloque_b=%s ok=%s" % [
         "true" if player != null else "false", cameras,
         "true" if fp_camera else "false",
         "true" if aerial_not_current else "false",
@@ -231,6 +254,12 @@ func _probe() -> void:
         "true" if grass_field != null else "false",
         "true" if grass_built else "false",
         "true" if collision_manager else "false", props_registered,
+        "true" if ambient != null else "false",
+        "true" if animal_manager != null else "false",
+        "true" if bird_manager != null else "false",
+        cabin_count, npc_slots,
+        "true" if door_interactive else "false",
+        "true" if bloque_b_ok else "false",
         "true" if ok else "false"])
     quit(0 if ok else 2)
 

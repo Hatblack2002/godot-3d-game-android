@@ -499,3 +499,34 @@ Pruebas nuevas: validate_scale.py (tabla de escalas + anti-pasto-alto),
 SCENE_PROBE ampliada (cápsula/ojos, vm_calibrated, no_knight_body, 6 botones,
 slider, créditos DJMaasen, far_mesh, dead_zone), WATER_WHITE, PERF, IMPOSTOR,
 VM_CAPTURE, SPAWN_AUDIT, 12 capturas (nuevas: spawn.png, water-shore.png).
+
+## 10. ORDEN 0.7 — Bloque B: vida del mundo (build 0.7.1)
+
+Cambios aplicados:
+
+8. **Audio (punto 8):** buses de audio por código (Ambient/SFX); capas de
+   ambiente — viento siempre, aves de día y grillos de noche con fundido por
+   ciclo de 480 s, agua de orilla como emisora 3D con atenuación por distancia.
+   Pasos por SUPERFICIE (pasto/tierra/roca/agua) con cadencia distinta al
+   correr (0,30 s) y timbre más agudo (pitch 1,22), salto y aterrizaje con
+   sonido propio. Todo OGG CC0 con URL+SHA256 del original y del procesado en
+   ASSETS_MANIFEST.md y verificación doble en cada build
+   (tools/download_ambient_audio.py). Créditos completos en el HUD.
+9. **Aves (punto 9):** CodePawl CC0 (bluebird/cardinal). Pool de 6 cerca del
+   jugador: vuelo en círculos con cabeceo (aleteo visual; el modelo no trae
+   esqueleto — limitación reconocida), posarse y picotear, HUIDA con sonido de
+   aleteo y graznido al acercarse a 9 m. Reciclaje >110 m.
+10. **Ciervos (punto 10):** Quaternius CC0 animado (Idle/Eating/Walk/Gallop).
+    Pool de 3 con máximo 2 por zona de 120 m: pastar, deambular y HUIR al
+    galope si el jugador entra en 8 m; recolocación >140 m.
+11. **Cabañas (punto 11):** 2 cabañas enterables cerca del spawn construidas
+    con piezas KayKit CC0 (suelo 3x2, paredes con colisión, vano de puerta,
+    ventana, techo). PUERTA funcional (bisagra + tween + colisión que solo
+    bloquea cerrada + sonido) con el botón USAR; luz interior OmniLight
+    cálida; mobiliario real (cama, armario, silla, lámpara, alfombra, barril,
+    caja, cofre); 2 marcadores npc_slot_1/npc_slot_2 por cabaña (NPCs futuros).
+12. **Seguridad (punto 12):** el archivo `token` histórico (41 bytes con forma
+    de PAT) fue PURGADO de toda la historia del repositorio (filter-branch +
+    gc + force-push de main y tags); el marcador local queda sin trackear y
+    .gitignore lo bloquea; escaneo de secretos en archivos trackeados: 0
+    hallazgos; el contenido nunca se imprimió.

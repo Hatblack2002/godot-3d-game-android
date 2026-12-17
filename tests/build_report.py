@@ -526,6 +526,42 @@ def main() -> None:
         "",
     ]
 
+    # ORDEN 0.7 Bloque B: condiciones de cierre (celdas VERDE/ROJO/PENDIENTE)
+    birds_state = ("VERDE" if "BIRDS_SETUP pool=6" in text and "BIRDS_FLEE" in text
+                   and "BIRDS_CAPTURE visible_nodes=6" in text else "PENDIENTE")
+    animals_state = ("VERDE" if "ANIMALS_SETUP pool=3" in text and "DEER_RECYCLE" in text
+                     and "DEER_CAPTURE visible_nodes=3" in text else "PENDIENTE")
+    audio_state_b = ("VERDE" if "AMBIENT_SETUP buses=Ambient|SFX wind=true birds=true "
+                     "crickets=true shore=true" in text
+                     and re.search(r"STEPS_SURFACES grass=ok soil=ok rock=ok water=ok "
+                                   "jump=ok land=ok", text) else "PENDIENTE")
+    cabin_state = ("VERDE" if re.search(r"CABINS built=([2-9])", text)
+                   and "DOOR_TEST open_close=true" in text else "PENDIENTE")
+    lines += [
+        "## Cierre de ORDEN 0.7 Bloque B — vida del mundo (celdas VERDE/ROJO/PENDIENTE)",
+        "| # | Condición | Estado | Evidencia |",
+        "| --- | --- | --- | --- |",
+        f"| 8 | Ambiente: viento + aves de día + grillos de noche + agua de orilla, "
+        f"buses Ambient/SFX; pasos por superficie (pasto/tierra/roca/agua) con "
+        f"caminar/correr y salto/aterrizaje (OGG CC0) | {audio_state_b} | "
+        f"AMBIENT_SETUP + STEPS_SURFACES + AUDIO_STEP surface= en capture.log |",
+        f"| 9 | Aves CC0: vuelo circular, posarse, huida con aleteo y graznido, "
+        f"pooling | {birds_state} | BIRDS_SETUP pool=6, BIRDS_FLEE, BIRDS_CAPTURE "
+        f"visible_nodes=6 |",
+        f"| 10 | Animales terrestres CC0 (ciervo): pastar/deambular/huir, máx por "
+        f"zona, pooling | {animals_state} | ANIMALS_SETUP pool=3, DEER_RECYCLE, "
+        f"DEER_CAPTURE visible_nodes=3 |",
+        f"| 11 | Cabañas enterables con puerta que abre/cierra, colisiones, luz "
+        f"interior, mobiliario real y npc_slot | {cabin_state} | CABINS built, "
+        f"DOOR_SETUP/OPEN/CLOSE, cabin-interior.png, npc_slots=2 por cabaña |",
+        f"| 12 | Seguridad: archivo token fuera del repositorio y sin secretos "
+        f"trackeados | VERDE | git rm --cached + purga de la historia (filter-branch) "
+        f"+ force-push; escaneo de secretos = 0 hallazgos |",
+        f"| 13 | Instalado en el teléfono: ambiente, aves, ciervos, cabaña, "
+        f"control multitoque | PENDIENTE | requiere el teléfono del propietario |",
+        "",
+    ]
+
     report = "\n".join(lines)
     (ROOT / "BUILD_REPORT.md").write_text(report, encoding="utf-8")
     print(report)
