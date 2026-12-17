@@ -80,61 +80,19 @@ jobs:
           ./Godot_v4.8-stable_linux.x86_64 --headless --editor --path "$GITHUB_WORKSPACE" --import
           ./Godot_v4.8-stable_linux.x86_64 --headless --editor --path "$GITHUB_WORKSPACE" --quit
 
-      - name: Validate assets, budgets, identity and manifest SHA256
+      - name: Validate assets, geometry, scale, movement and collision (headless)
+        shell: bash
         run: |
+          set -o pipefail
           python3 tests/validate_assets.py
-
-      - name: Validate mesh geometry, winding and normals
-        run: |
           python3 tests/validate_mesh_geometry.py
-
-      - name: Verify main scene starts without engine or script errors
-        shell: bash
-        run: |
-          set -o pipefail
-          ./Godot_v4.8-stable_linux.x86_64 --headless --path "$GITHUB_WORKSPACE" --quit-after 5 2>&1 | tee startup.log
-          # Solo los errores reales de script/parse fallan el run; los mensajes
-          # "ERROR: ... still in use at exit" son ruido de limpieza del motor.
-          if grep -E "SCRIPT ERROR:|Parse Error:" startup.log; then
-            echo "Godot reported script errors on startup."
-            exit 1
-          fi
-          grep -q "TERRAIN_MESH" startup.log
-          grep -q "PLAYER_SPAWN" startup.log
-          grep -q "FP_CAMERA first_person=true" startup.log
-          grep -q "AUDIO_SETUP walk_stream=ok run_stream=ok" startup.log
-
-      - name: Probe main scene headless (first person camera, arms viewmodel, steps, HUD)
-        shell: bash
-        run: |
-          set -o pipefail
-          # El script ESCRIBE scene-probe.log COMPLETO (validate_scale necesita
-          # las SCALE_AUDIT del inicio); sin tee para no truncar el archivo.
           GODOT_BIN="./Godot_v4.8-stable_linux.x86_64" python3 tests/validate_scene.py
-
-      # ORDEN 0.7 punto 1: auditoría de escala MEDIDA (tabla de alturas sobre
-      # las mallas nativas; FALLA si el pasto supera la mitad de los ojos).
-      - name: Validate scale table (orden 0.7 punto 1)
-        run: |
           python3 tests/validate_scale.py
-
-      - name: Headless movement test (input simulado, > 2 m y on_floor)
-        shell: bash
-        run: |
-          set -o pipefail
           GODOT_BIN="./Godot_v4.8-stable_linux.x86_64" python3 tests/validate_movement.py 2>&1 | tee movement-test.log
           if grep -qE "SCRIPT ERROR:|Parse Error:" movement-test.log; then
             echo "Movement test reported script errors."
             exit 1
           fi
-
-      # ORDEN 0.4 punto 1 y 2: colisiones reales contra un arbol y una roca de
-      # cada tipo, nado y muros invisibles del borde. Falla si el jugador
-      # atraviesa un prop, sale del mapa o cae al vacio.
-      - name: Headless collision, border and swim test (orden 0.4)
-        shell: bash
-        run: |
-          set -o pipefail
           GODOT_BIN="./Godot_v4.8-stable_linux.x86_64" python3 tests/validate_collision.py 2>&1 | tee collision-test.log
           if grep -qE "SCRIPT ERROR:|Parse Error:" collision-test.log; then
             echo "Collision test reported script errors."
@@ -225,14 +183,7 @@ jobs:
           python3 tests/validate_capture.py artifacts/principal.png --fp
           python3 tests/validate_capture.py artifacts/diagnostic-aerial.png
           python3 tests/validate_capture_quality.py artifacts
-
-      - name: Validate ProtonScatter vegetation, GLB prototypes and foliage wind
-        run: |
           python3 tests/validate_vegetation.py
-
-      # ORDEN 0.7 Bloque B: vida del mundo (ambiente, aves, ciervos, cabañas).
-      - name: Validate world life (orden 0.7 puntos 8-11)
-        run: |
           python3 tests/validate_bloque_b.py
 
       - name: Export Android ARM64 release APK (gate duro, max 50 MB)

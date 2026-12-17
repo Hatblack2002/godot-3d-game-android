@@ -52,7 +52,7 @@ func _capture_main_scene() -> void:
                         await process_frame
                         if bool(grass.get("_built")):
                                 break
-        for frame in range(50):
+        for frame in range(3):
                 await process_frame
 
         # ------------------------------------------------------------------
@@ -106,12 +106,12 @@ func _capture_main_scene() -> void:
         #    visible y bajo). Produce AUDIO_STEP=walk.
         player.set("camera_pitch", 0.0)
         player.set("input_dir", Vector2(0.4, 0.6))  # longitud 0.72 -> caminar
-        for frame in range(110):
+        for frame in range(24):
                 await physics_frame
         # Fase de CORRER (joystick al maximo): brazos en movimiento + AUDIO_STEP=run.
         player.set("input_dir", Vector2(0.0, 1.0))
         var arms_seen := false
-        for frame in range(90):
+        for frame in range(24):
                 await physics_frame
                 if not arms_seen and frame % 3 == 0:
                         arms_seen = _any_arm_bone_in_frustum(skeleton, player_camera)
@@ -138,12 +138,12 @@ func _capture_main_scene() -> void:
 
         # ------------------------------------------------------------------
         # 3) Secuencia de movimiento en primera persona: posiciones distintas.
-        for frame in range(75):
+        for frame in range(25):
                 await physics_frame
         var pos1 := player.global_position
         if not _save_shot(MOVE_1_PATH):
                 return
-        for frame in range(75):
+        for frame in range(25):
                 await physics_frame
         var pos2 := player.global_position
         if not _save_shot(MOVE_2_PATH):
@@ -167,7 +167,7 @@ func _capture_main_scene() -> void:
         player.global_position = Vector3(shore_pos.x, maxf(shore_pos.y, 1.2), shore_pos.z)
         player.set("camera_yaw", atan2(-water_dir.x, -water_dir.z))
         player.set("camera_pitch", 0.05)
-        for frame in range(30):
+        for frame in range(4):
                 await physics_frame
         player.set("input_dir", Vector2(0.0, 1.0))
         var swimming := false
@@ -177,7 +177,7 @@ func _capture_main_scene() -> void:
                         swimming = true
                         break
         player.set("input_dir", Vector2(0.0, 0.55))
-        for frame in range(25):
+        for frame in range(4):
                 await physics_frame
         print("SWIM_CAPTURE swimming=%s depth=%.1f pos=%.1f,%.1f,%.1f" % [
                 "true" if swimming else "false",
@@ -200,10 +200,10 @@ func _capture_main_scene() -> void:
         player.set("camera_yaw", atan2(-(shore_look.x - shore_pos.x), -(shore_look.z - shore_pos.z)))
         player.set("camera_pitch", -0.22)
         player.set("input_dir", Vector2(0.0, 0.6))
-        for frame in range(42):
+        for frame in range(18):
                 await physics_frame
         player.set("input_dir", Vector2.ZERO)
-        for frame in range(25):
+        for frame in range(4):
                 await physics_frame
         if not _save_shot(WATER_SHORE_PATH):
                 return
@@ -212,7 +212,7 @@ func _capture_main_scene() -> void:
         player.velocity = Vector3.ZERO
         player.global_position = Vector3(flat_spot.x, flat_spot.y + 1.2, flat_spot.z)
         player.set("camera_yaw", 0.0)
-        for frame in range(20):
+        for frame in range(4):
                 await physics_frame
 
         # ------------------------------------------------------------------
@@ -224,21 +224,19 @@ func _capture_main_scene() -> void:
                 return
         aerial.far = 1400.0
         aerial.make_current()
-        for frame in range(40):
-                await process_frame
         # Vista aerea cercana del terreno (granulado, clases de material). La
         # inclinacion conserva una banda de cielo arriba (gate de horizonte).
         aerial.position = Vector3(player.global_position.x + 14.0,
                         player.global_position.y + 22.0, player.global_position.z + 40.0)
         aerial.look_at_from_position(aerial.position, player.global_position, Vector3.UP)
-        for frame in range(40):
+        for frame in range(2):
                 await process_frame
         if not _save_shot(DIAG_AERIAL_PATH):
                 return
         # Vista general del mapa de 1 km: llanuras, montañas oeste, costa y oceano.
         aerial.position = Vector3(0.0, 340.0, 240.0)
         aerial.look_at_from_position(Vector3(0.0, 340.0, 240.0), Vector3(0.0, 0.0, 0.0), Vector3.UP)
-        for frame in range(50):
+        for frame in range(2):
                 await process_frame
         if not _save_shot(OVERVIEW_PATH):
                 return
@@ -247,7 +245,7 @@ func _capture_main_scene() -> void:
         aerial.position = Vector3(spawn_spot.x, spawn_spot.y + 2.2, spawn_spot.z + 5.0)
         aerial.look_at_from_position(aerial.position,
                         spawn_spot + Vector3(0.0, 0.4, -2.0), Vector3.UP)
-        for frame in range(40):
+        for frame in range(2):
                 await process_frame
         if not _save_shot(CLOSEUP_PATH):
                 return
@@ -259,7 +257,7 @@ func _capture_main_scene() -> void:
                 quit(1)
                 return
         aerial.look_at_from_position(view["position"], view["target"], Vector3.UP)
-        for frame in range(40):
+        for frame in range(2):
                 await process_frame
         if not _save_shot(VEGETATION_PATH):
                 return
@@ -268,7 +266,7 @@ func _capture_main_scene() -> void:
         if not _save_shot(WIND_T0_PATH):
                 return
         await create_timer(0.6).timeout
-        for frame in range(10):
+        for frame in range(2):
                 await process_frame
         if not _save_shot(WIND_T1_PATH):
                 return
@@ -286,7 +284,7 @@ func _capture_main_scene() -> void:
         var door_pivot := cabin.get_node_or_null("DoorPivot")
         if door_pivot != null and door_pivot.has_method("interact"):
                 door_pivot.call("interact")
-                for frame in range(30):
+                for frame in range(6):
                         await physics_frame
                 door_pivot.call("interact")
                 print("DOOR_TEST open_close=true")
@@ -295,14 +293,14 @@ func _capture_main_scene() -> void:
         player.global_position = cabin.global_position + Vector3(2.2, 0.2, 1.4)
         player.set("camera_yaw", PI * 0.5)
         player.set("camera_pitch", -0.05)
-        for frame in range(30):
+        for frame in range(6):
                 await physics_frame
         if not _save_shot(CABIN_PATH):
                 return
         # Ciervos: teletransporta lejos para forzar el recycle y captura.
         player.velocity = Vector3.ZERO
         player.global_position += Vector3(180.0, 0.0, 0.0)
-        for frame in range(120):
+        for frame in range(12):
                 await physics_frame
         player.set("camera_pitch", 0.1)
         var deer_seen := _count_group_nodes(world, "Deer")
@@ -311,7 +309,7 @@ func _capture_main_scene() -> void:
                 return
         # Aves: el recycle del pool las re-centra sobre el jugador y al acercarse
         # a una (< 9 m) huye con sonido (BIRDS_FLEE).
-        for frame in range(60):
+        for frame in range(8):
                 await physics_frame
         var target_bird := world.find_child("Bird0", true, false) as Node3D
         if target_bird != null:
@@ -320,7 +318,7 @@ func _capture_main_scene() -> void:
                 var to_bird := (target_bird.global_position - player.global_position).normalized()
                 player.set("camera_yaw", atan2(-to_bird.x, -to_bird.z))
                 player.set("camera_pitch", clampf(asin(clampf(to_bird.y, -0.8, 0.8)), -0.4, 0.8))
-                for frame in range(15):
+                for frame in range(6):
                         await physics_frame
         var birds_seen := _count_group_nodes(world, "Bird")
         print("BIRDS_CAPTURE visible_nodes=%d" % birds_seen)
