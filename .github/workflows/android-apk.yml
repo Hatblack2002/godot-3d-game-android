@@ -196,6 +196,10 @@ jobs:
           python3 tests/validate_bloque_b.py
           python3 tests/validate_wildlife.py
 
+      - name: Hard gate deer animation and terrain placement
+        run: |
+          python3 tests/validate_deer.py
+
       - name: Export Android ARM64 release APK (gate duro, max 50 MB)
         run: |
           mkdir -p build/android
