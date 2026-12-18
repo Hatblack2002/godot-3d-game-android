@@ -14,7 +14,7 @@ checks = (
     ("ciervo rig", r"DEER_RIG name=Deer0 clips=.*(?:Gallop|Run)"),
     ("ciervos distribuidos sobre terreno", r"DEER_SPAWN name=Deer[012] distance=([2-9][0-9]|[1-5][0-9])\\.\\d ground=(?!0\\.00)"),
     ("ciervo con clips originales de pastoreo y locomocion",
-     r"DEER_RIG name=Deer0 clips=(?=.*Idle)(?=.*Eating)(?=.*Walk)(?=.*Gallop).*"),
+     r"DEER_RIG name=Deer0 clips=(?=.*Idle)(?=.*Idle_2)(?=.*Idle_Headlow)(?=.*Eating)(?=.*Walk)(?=.*Gallop).*"),
     ("sistema de alerta y respuesta de manada",
      r"DEER_BEHAVIOR_SETUP alert=22m flee=8m herd_panic=24m graze=Eating locomotion=Walk\|Gallop"),
     ("ciervo en galope", r"DEER_ANIMATION name=Deer0 clip=(?:Gallop|Run)"),
