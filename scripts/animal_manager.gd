@@ -129,13 +129,18 @@ func _sample_initial_position(player: Node3D, world: Node) -> Vector3:
                         continue
                 var candidate := Vector3(x, ground, z)
                 var separated := true
+                var zone := _zone_of(candidate)
+                var zone_count := 0
                 for other in _deer:
-                        if candidate.distance_to((other["node"] as Node3D).global_position) < 14.0:
+                        var other_position := (other["node"] as Node3D).global_position
+                        if candidate.distance_to(other_position) < 14.0:
                                 separated = false
                                 break
-                if separated:
-                        print("DEER_SPAWN name=Deer%d distance=%.1f ground=%.2f" % [
-                                        _deer.size(), candidate.distance_to(origin), ground])
+                        if _zone_of(other_position) == zone:
+                                zone_count += 1
+                if separated and zone_count < MAX_PER_ZONE:
+                        print("DEER_SPAWN name=Deer%d distance=%.1f ground=%.2f zone=%d" % [
+                                        _deer.size(), candidate.distance_to(origin), ground, zone])
                         return candidate
         var fallback_x := clampf(origin.x + 32.0, -ISLAND_LIMIT, ISLAND_LIMIT)
         var fallback_z := clampf(origin.z + 24.0, -ISLAND_LIMIT, ISLAND_LIMIT)
