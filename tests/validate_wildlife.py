@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Comprueba que Godot cargó y reprodujo clips articulados de fauna."""
+"""Comprueba rig, clips y comportamiento animado de fauna en la captura Godot."""
 from pathlib import Path
 import re
 import sys
@@ -10,8 +10,12 @@ if not log_path.is_file():
     raise SystemExit("WILDLIFE_FAIL capture.log no existe")
 log = log_path.read_text(errors="replace")
 errors = []
-for label, pattern in (
+checks = (
     ("ciervo rig", r"DEER_RIG name=Deer0 clips=.*(?:Gallop|Run)"),
+    ("ciervo con clips originales de pastoreo y locomocion",
+     r"DEER_RIG name=Deer0 clips=(?=.*Idle)(?=.*Eating)(?=.*Walk)(?=.*Gallop).*"),
+    ("sistema de alerta y respuesta de manada",
+     r"DEER_BEHAVIOR_SETUP alert=22m flee=8m herd_panic=24m graze=Eating locomotion=Walk\|Gallop"),
     ("ciervo en galope", r"DEER_ANIMATION name=Deer0 clip=(?:Gallop|Run)"),
     ("ciervo capturado", r"DEER_VISUAL animation=(?:Gallop|Run)"),
     ("ave con rig", r"BIRD_RIG name=Bird0 clips=.*Fly"),
@@ -20,10 +24,11 @@ for label, pattern in (
     ("ave aterrizada", r"BIRDS_PERCH name=Bird0"),
     ("ave picoteando", r"BIRDS_PECK name=Bird0 clip=Peck"),
     ("ave que huye del jugador", r"BIRDS_FLEE name=Bird0 distance=.*target_distance="),
-):
-    if not re.search(pattern, log):
+)
+for label, pattern in checks:
+    if not re.search(pattern, log, re.DOTALL if label == "ciervo con clips originales de pastoreo y locomocion" else 0):
         errors.append("Falta evidencia: " + label)
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
-print("WILDLIFE_ANIMATION_PASS deer=rigged_gallop bird=long_flight+perch+peck+player_flee captures=closeup")
+print("WILDLIFE_ANIMATION_PASS deer=idle+graze+walk+gallop+alert+herd_flee bird=long_flight+perch+peck+player_flee captures=closeup")
