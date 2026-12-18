@@ -43,6 +43,10 @@ var _sensitivity_value_label: Label
 # Botones rectangulares propios: id, rect global, estado.
 var _buttons: Array = []   # {id, rect, index, pressed, toggle, on}
 var _saved := false
+var _map_texture: ImageTexture
+var _map_expanded := false
+const MAP_SIZE := 192
+const MAP_WORLD_SIZE := 1000.0
 const SETTINGS_PATH := "user://settings.cfg"
 
 const CREDITS_TEXT := """CRÉDITOS DE ASSETS
@@ -90,6 +94,7 @@ func _ready() -> void:
         _build_buttons()
         _build_settings_panel()
         _build_credits_panel()
+        call_deferred("_build_map_texture")
 
 
 # ------------------------------------------------------------- settings
@@ -119,9 +124,12 @@ func _btn_rect(id: String) -> Rect2:
                 "interact":
                         return Rect2(viewport.x - 300, viewport.y - 236, 96, 84)
                 "settings":
-                        return Rect2(viewport.x - 96, 56, 84, 44)
+                        return Rect2(18, 18, 92, 42)
                 "credits":
-                        return Rect2(viewport.x - 190, 56, 84, 44)
+                        return Rect2(118, 18, 92, 42)
+                "map":
+                        var map_size := minf(154.0, viewport.y * 0.235)
+                        return Rect2(viewport.x - map_size - 18.0, 18.0, map_size, map_size)
         return Rect2()
 
 func _viewport_size() -> Vector2:
@@ -130,7 +138,7 @@ func _viewport_size() -> Vector2:
 
 func _build_buttons() -> void:
         _buttons = []
-        for id in ["jump", "run", "crouch", "interact", "settings", "credits"]:
+        for id in ["jump", "run", "crouch", "interact", "settings", "credits", "map"]:
                 _buttons.append({
                         "id": id,
                         "rect": _btn_rect(id),
@@ -150,6 +158,88 @@ func _build_buttons() -> void:
         timer.autostart = true
         timer.timeout.connect(func () -> void: draw_layer.queue_redraw())
         add_child(timer)
+
+func _build_map_texture() -> void:
+        var world := get_tree().get_first_node_in_group("world")
+        var waits := 0
+        while (world == null or int(world.get("grid_side")) <= 1) and waits < 240:
+                await get_tree().process_frame
+                world = get_tree().get_first_node_in_group("world")
+                waits += 1
+        if world == null or not world.has_method("height_at"):
+                push_error("MAP_BUILD: no se encontro el terreno real")
+                return
+        var image := Image.create(MAP_SIZE, MAP_SIZE, false, Image.FORMAT_RGBA8)
+        for py in range(MAP_SIZE):
+                var wz := (float(py) / float(MAP_SIZE - 1) - 0.5) * MAP_WORLD_SIZE
+                for px in range(MAP_SIZE):
+                        var wx := (float(px) / float(MAP_SIZE - 1) - 0.5) * MAP_WORLD_SIZE
+                        var h: float = world.call("height_at", wx, wz)
+                        var slope: float = world.call("slope_angle_deg", wx, wz)
+                        var color := Color(0.12, 0.30, 0.43)
+                        if h >= 0.0 and h < 2.1:
+                                color = Color(0.70, 0.61, 0.40)
+                        elif slope >= 28.0 or h >= 22.0:
+                                color = Color(0.43, 0.45, 0.44)
+                        elif h >= 9.0:
+                                color = Color(0.39, 0.43, 0.29)
+                        else:
+                                color = Color(0.27, 0.43, 0.27)
+                        # Curvas de nivel cada 5 m para leer lomas y montanas.
+                        var contour := fposmod(absf(h), 5.0)
+                        if contour < 0.16 or contour > 4.84:
+                                color = color.darkened(0.22)
+                        var nx := (float(px) / float(MAP_SIZE - 1) - 0.5) * 2.0
+                        var ny := (float(py) / float(MAP_SIZE - 1) - 0.5) * 2.0
+                        if Vector2(nx, ny).length() > 0.985:
+                                color.a = 0.0
+                        image.set_pixel(px, py, color)
+        _map_texture = ImageTexture.create_from_image(image)
+        print("TOUCH_MAP_READY size=%dx%d world=%.0fm heights=real_grid contours=5m" % [
+                MAP_SIZE, MAP_SIZE, MAP_WORLD_SIZE])
+
+
+func _draw_map(canvas: Control) -> void:
+        var viewport := _viewport_size()
+        var rect: Rect2
+        if _map_expanded:
+                var map_size := minf(minf(viewport.x, viewport.y) * 0.78, 560.0)
+                rect = Rect2((viewport - Vector2.ONE * map_size) * 0.5,
+                        Vector2.ONE * map_size)
+                canvas.draw_rect(Rect2(Vector2.ZERO, viewport), Color(0.015, 0.025, 0.035, 0.88), true)
+        else:
+                var map_size := minf(154.0, viewport.y * 0.235)
+                rect = Rect2(viewport.x - map_size - 18.0, 18.0, map_size, map_size)
+        canvas.draw_circle(rect.get_center(), rect.size.x * 0.52, Color(0.01, 0.025, 0.035, 0.78))
+        if _map_texture != null:
+                canvas.draw_texture_rect(_map_texture, rect, false)
+        else:
+                canvas.draw_arc(rect.get_center(), rect.size.x * 0.46, 0.0, TAU, 48,
+                        Color(0.85, 0.9, 0.95, 0.65), 3.0, true)
+        canvas.draw_arc(rect.get_center(), rect.size.x * 0.49, 0.0, TAU, 64,
+                Color(0.9, 0.94, 0.98, 0.88), 2.0, true)
+        var north_font := ThemeDB.fallback_font
+        canvas.draw_string(north_font, rect.position + Vector2(rect.size.x * 0.5 - 5.0, 16.0),
+                "N", HORIZONTAL_ALIGNMENT_CENTER, -1, 14, Color(1.0, 1.0, 1.0, 0.95))
+        if player != null:
+                var world_pos := player.global_position
+                var map_pos := Vector2(
+                        rect.position.x + clampf((world_pos.x / MAP_WORLD_SIZE) + 0.5, 0.0, 1.0) * rect.size.x,
+                        rect.position.y + clampf((world_pos.z / MAP_WORLD_SIZE) + 0.5, 0.0, 1.0) * rect.size.y)
+                var forward := Vector2(-sin(player.rotation.y), -cos(player.rotation.y))
+                var side := Vector2(-forward.y, forward.x)
+                var tip := map_pos + forward * (rect.size.x * 0.075)
+                var left := map_pos - forward * (rect.size.x * 0.045) + side * (rect.size.x * 0.035)
+                var right := map_pos - forward * (rect.size.x * 0.045) - side * (rect.size.x * 0.035)
+                canvas.draw_colored_polygon(PackedVector2Array([tip, left, right]),
+                        Color(1.0, 0.76, 0.22, 1.0))
+                canvas.draw_circle(map_pos, maxf(3.0, rect.size.x * 0.018),
+                        Color(1.0, 0.96, 0.82, 1.0))
+        if _map_expanded:
+                canvas.draw_string(north_font, rect.position + Vector2(12.0, rect.size.y + 28.0),
+                        "MAPA DEL TERRENO  •  1 km × 1 km  •  Toca para cerrar",
+                        HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.95, 0.97, 1.0, 0.95))
+
 
 func _build_settings_panel() -> void:
         var center := CenterContainer.new()
@@ -257,8 +347,11 @@ func _input(event: InputEvent) -> void:
 func _handle_touch(event: InputEventScreenTouch) -> void:
         var position := event.position
         if event.pressed:
+                if _map_expanded:
+                        _map_expanded = false
+                        return
                 var button := _button_at(position)
-                if button != null:
+                if not button.is_empty():
                         button["index"] = event.index
                         button["pressed"] = true
                         _press_button(button)
@@ -279,7 +372,7 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
                 # Release O cancel: el estado de ESE dedo muere sí o sí
                 # (anti toque fantasma).
                 var button := _button_by_index(event.index)
-                if button != null:
+                if not button.is_empty():
                         button["index"] = -1
                         button["pressed"] = false
                         return
@@ -385,6 +478,8 @@ func _press_button(button: Dictionary) -> void:
                         _credits_panel.visible = not _credits_panel.visible
                         if _settings_panel != null:
                                 _settings_panel.visible = false
+                "map":
+                        _map_expanded = not _map_expanded
 
 func _set_run(active: bool) -> void:
         if player != null:
@@ -399,6 +494,8 @@ func _draw_ui() -> void:
         var layer_control := get_child(0) as Control
         if layer_control == null:
                 return
+        # Minimap generado directamente desde la rejilla real de alturas.
+        _draw_map(layer_control)
         # Joystick flotante (solo cuando hay un dedo activo).
         if _joy_active:
                 layer_control.draw_circle(_joy_center, _joy_radius + 14.0,
@@ -430,6 +527,8 @@ func _draw_ui() -> void:
                         "interact": text = "USAR"
                         "settings": text = "AJUSTES"
                         "credits": text = "CRÉDITOS"
+                        if String(button["id"]) == "map":
+                        continue
                 var font := ThemeDB.fallback_font
                 var font_size := 22 if rect.size.x > 120 else 16
                 var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
