@@ -216,6 +216,17 @@ jobs:
           SIZE_BYTES=$(stat -c%s "$APK")
           echo "APK_SIZE_BYTES=$SIZE_BYTES" >> "$GITHUB_ENV"
           ls -lh "$APK"
+          # Las capturas de diagnóstico se conservan como artifacts de Actions,
+          # pero nunca deben viajar dentro del APK Android.
+          if unzip -l "$APK" | grep -qE 'assets/\\.godot/imported/(principal|wind_t0|wind_t1|move-seq-1|move-seq-2|animals|birds)\\.png-'; then
+            echo "ERROR: capturas de CI empaquetadas dentro del APK."
+            exit 1
+          fi
+          MAX_BYTES=$((50 * 1024 * 1024))
+          if [ "$SIZE_BYTES" -gt "$MAX_BYTES" ]; then
+            echo "ERROR: APK de $SIZE_BYTES bytes supera el límite de 50 MiB ($MAX_BYTES bytes)."
+            exit 1
+          fi
       - name: Generate project build report
         if: always()
         run: |

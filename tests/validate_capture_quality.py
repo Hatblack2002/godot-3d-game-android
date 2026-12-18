@@ -300,8 +300,12 @@ def _wind_pair_check(directory: Path) -> dict:
     # Measure the visible central trunk only. The previous 30%-wide lower
     # rectangle included the long canopy shadow on the ground; that shadow
     # moves when foliage sways and falsely counted as trunk deformation.
-    trunk_a = a.crop((int(w * 0.46), int(h * 0.55), int(w * 0.56), int(h * 0.80)))
-    trunk_b = b.crop((int(w * 0.46), int(h * 0.55), int(w * 0.56), int(h * 0.80)))
+    # Limitar la medición al tronco visible. La franja 0.55-0.80 incluía
+    # la sombra larga de la copa sobre el suelo, que cambia al moverse las hojas
+    # aunque el tronco permanezca inmóvil. Esta ventana se mantiene sobre la
+    # parte baja del tronco y fuera de la sombra proyectada en el terreno.
+    trunk_a = a.crop((int(w * 0.46), int(h * 0.50), int(w * 0.56), int(h * 0.68)))
+    trunk_b = b.crop((int(w * 0.46), int(h * 0.50), int(w * 0.56), int(h * 0.68)))
     crown_diff = _mean_abs_diff(crown_a, crown_b)
     trunk_diff = _mean_abs_diff(trunk_a, trunk_b)
     print(f"WIND_PIXEL_DIFF crown={crown_diff:.2f} trunk={trunk_diff:.2f}")
