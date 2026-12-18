@@ -307,6 +307,10 @@ func _capture_main_scene() -> void:
         var target_deer := world.find_child("Deer0", true, false) as Node3D
         var diagnostic_wildlife := world.get_node_or_null("DiagnosticAerial") as Camera3D
         if target_deer != null:
+                # Se acerca primero a distancia de alerta y luego entra en radio de huida.
+                player.global_position = target_deer.global_position + Vector3(0.0, 0.0, 18.0)
+                for frame in range(12):
+                        await physics_frame
                 player.global_position = target_deer.global_position + Vector3(0.0, 0.0, 4.0)
                 for frame in range(24):
                         await physics_frame
