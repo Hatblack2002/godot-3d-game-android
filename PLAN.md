@@ -519,7 +519,7 @@ Cambios aplicados:
 10. **Ciervos (punto 10):** Quaternius CC0 animado (Idle/Eating/Walk/Gallop).
     Pool de 3 con máximo 2 por zona de 120 m: pastar, deambular y HUIR al
     galope si el jugador entra en 8 m; recolocación >140 m.
-11. **Cabañas (punto 11):** 2 cabañas enterables cerca del spawn construidas
+11. **Cabañas (punto 11):** RETIRADAS temporalmente del mundo. Se pospone su reintroducción hasta implementar navegación y colisión física de fauna; los ciervos no deben atravesar paredes, rocas ni edificios. La lógica de evitación de obstáculos queda planificada para una fase posterior.
     con piezas KayKit CC0 (suelo 3x2, paredes con colisión, vano de puerta,
     ventana, techo). PUERTA funcional (bisagra + tween + colisión que solo
     bloquea cerrada + sonido) con el botón USAR; luz interior OmniLight
