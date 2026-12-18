@@ -57,7 +57,7 @@ func _ready() -> void:
                 _play(entry, "Idle")
         print("ANIMALS_SETUP pool=%d max_per_zone=%d zone=%.0f asset=deer_cc0_rigged" % [
                         POOL_SIZE, MAX_PER_ZONE, ZONE_SIZE])
-        print("DEER_BEHAVIOR_SETUP alert=%.0fm flee=%.0fm herd_panic=%.0fm graze=Eating locomotion=Walk|Gallop" % [
+        print("DEER_BEHAVIOR_SETUP alert=%.0fm flee=%.0fm herd_panic=%.0fm graze=Eating rest=Idle_Headlow idle_variant=Idle_2 locomotion=Walk|Gallop" % [
                         ALERT_RADIUS, FLEE_RADIUS, HERD_PANIC_RADIUS])
 
 
@@ -78,7 +78,7 @@ func _physics_process(delta: float) -> void:
                 if state != "flee" and (distance < FLEE_RADIUS or _near_fleeing_herd(deer)):
                         _start_flee(entry, player)
                         state = "flee"
-                elif state in ["idle", "graze", "wander", "look"] and distance < ALERT_RADIUS and float(entry["alert_cooldown"]) <= 0.0:
+                elif state in ["idle", "graze", "wander", "look", "rest"] and distance < ALERT_RADIUS and float(entry["alert_cooldown"]) <= 0.0:
                         entry["state"] = "alert"
                         entry["timer"] = randf_range(0.65, 1.35)
                         entry["look_origin"] = deer.rotation.y
@@ -97,6 +97,10 @@ func _physics_process(delta: float) -> void:
                                         _set_idle(entry, randf_range(1.0, 2.8))
                         "look":
                                 _update_look(entry, delta)
+                        "rest":
+                                entry["timer"] = float(entry["timer"]) - delta
+                                if float(entry["timer"]) <= 0.0:
+                                        _set_idle(entry, randf_range(1.2, 2.8))
                         "alert":
                                 _update_alert(entry, player, delta)
                         "wander":
@@ -145,7 +149,7 @@ func _choose_idle_activity(entry: Dictionary, world: Node) -> void:
                 entry["timer"] = randf_range(3.0, 7.0)
                 _play(entry, "Eating")
                 print("DEER_STATE name=%s state=graze" % (entry["node"] as Node).name)
-        elif roll < 0.88:
+        elif roll < 0.80:
                 var target := _sample_ground_target(entry["node"] as Node3D, world, WANDER_MIN, WANDER_MAX)
                 if target != Vector3.INF:
                         entry["target"] = target
@@ -154,13 +158,18 @@ func _choose_idle_activity(entry: Dictionary, world: Node) -> void:
                         print("DEER_STATE name=%s state=wander" % (entry["node"] as Node).name)
                 else:
                         _set_idle(entry, randf_range(1.5, 3.0))
-        else:
+        elif roll < 0.92:
                 entry["state"] = "look"
                 entry["timer"] = randf_range(1.2, 2.6)
                 entry["look_phase"] = randf() * TAU
                 entry["look_origin"] = (entry["node"] as Node3D).rotation.y
-                _play(entry, "Idle")
+                _play(entry, "Idle_2")
                 print("DEER_STATE name=%s state=look" % (entry["node"] as Node).name)
+        else:
+                entry["state"] = "rest"
+                entry["timer"] = randf_range(2.5, 5.0)
+                _play(entry, "Idle_Headlow")
+                print("DEER_STATE name=%s state=rest" % (entry["node"] as Node).name)
 
 
 func _update_look(entry: Dictionary, delta: float) -> void:
