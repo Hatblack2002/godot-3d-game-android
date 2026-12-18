@@ -74,6 +74,7 @@ jobs:
           python3 tools/download_arms.py
           python3 tools/download_bloque_b.py
           python3 tools/download_animated_birds.py
+          python3 tools/inspect_wildlife_glb.py | tee wildlife-asset-inspection.log
           python3 tools/download_ambient_audio.py
 
       - name: Import and process project in Godot

@@ -308,7 +308,7 @@ func _capture_main_scene() -> void:
         var diagnostic_wildlife := world.get_node_or_null("DiagnosticAerial") as Camera3D
         if target_deer != null:
                 player.global_position = target_deer.global_position + Vector3(0.0, 0.0, 4.0)
-                for frame in range(8):
+                for frame in range(24):
                         await physics_frame
                 var deer_anim := _find_animation_player(target_deer)
                 print("DEER_VISUAL animation=%s position=%.2f,%.2f,%.2f" % [
@@ -317,8 +317,8 @@ func _capture_main_scene() -> void:
                 if diagnostic_wildlife != null:
                         diagnostic_wildlife.make_current()
                         diagnostic_wildlife.look_at_from_position(
-                                target_deer.global_position + Vector3(4.0, 2.8, 5.5),
-                                target_deer.global_position + Vector3(0.0, 0.9, 0.0), Vector3.UP)
+                                target_deer.global_position + Vector3(2.6, 1.8, 3.4),
+                                target_deer.global_position + Vector3(0.0, 1.0, 0.0), Vector3.UP)
                         for frame in range(3):
                                 await process_frame
         print("DEER_CAPTURE visible_nodes=%d" % deer_seen)
@@ -343,7 +343,7 @@ func _capture_main_scene() -> void:
                 if diagnostic_wildlife != null:
                         diagnostic_wildlife.make_current()
                         diagnostic_wildlife.look_at_from_position(
-                                target_bird.global_position + Vector3(0.0, 3.0, 6.0),
+                                target_bird.global_position + Vector3(0.0, 1.2, 2.4),
                                 target_bird.global_position, Vector3.UP)
                         for frame in range(3):
                                 await process_frame
