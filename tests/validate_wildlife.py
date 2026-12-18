@@ -12,6 +12,7 @@ log = log_path.read_text(errors="replace")
 errors = []
 checks = (
     ("ciervo rig", r"DEER_RIG name=Deer0 clips=.*(?:Gallop|Run)"),
+    ("ciervos distribuidos sobre terreno", r"DEER_SPAWN name=Deer[012] distance=([2-9][0-9]|[1-5][0-9])\\.\\d ground=(?!0\\.00)"),
     ("ciervo con clips originales de pastoreo y locomocion",
      r"DEER_RIG name=Deer0 clips=(?=.*Idle)(?=.*Eating)(?=.*Walk)(?=.*Gallop).*"),
     ("sistema de alerta y respuesta de manada",
