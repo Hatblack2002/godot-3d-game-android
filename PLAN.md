@@ -519,14 +519,65 @@ Cambios aplicados:
 10. **Ciervos (punto 10):** Quaternius CC0 animado (Idle/Eating/Walk/Gallop).
     Pool de 3 con máximo 2 por zona de 120 m: pastar, deambular y HUIR al
     galope si el jugador entra en 8 m; recolocación >140 m.
-11. **Cabañas (punto 11):** RETIRADAS temporalmente del mundo. Se pospone su reintroducción hasta implementar navegación y colisión física de fauna; los ciervos no deben atravesar paredes, rocas ni edificios. La lógica de evitación de obstáculos queda planificada para una fase posterior.
-    con piezas KayKit CC0 (suelo 3x2, paredes con colisión, vano de puerta,
-    ventana, techo). PUERTA funcional (bisagra + tween + colisión que solo
-    bloquea cerrada + sonido) con el botón USAR; luz interior OmniLight
-    cálida; mobiliario real (cama, armario, silla, lámpara, alfombra, barril,
-    caja, cofre); 2 marcadores npc_slot_1/npc_slot_2 por cabaña (NPCs futuros).
+11. **Cabañas (punto 11):** RETIRADAS temporalmente del mundo. Se pospone su reintroducción hasta implementar navegación y colisión física de fauna; los ciervos no deben atravesar paredes, rocas ni edificios. La lógica de evitación de obstáculos queda planificada para una fase posterior. El código/assets antiguos pueden conservarse como referencia, pero no deben instanciarse en el mundo ni exigirse en las capturas.
 12. **Seguridad (punto 12):** el archivo `token` histórico (41 bytes con forma
     de PAT) fue PURGADO de toda la historia del repositorio (filter-branch +
     gc + force-push de main y tags); el marcador local queda sin trackear y
     .gitignore lo bloquea; escaneo de secretos en archivos trackeados: 0
     hallazgos; el contenido nunca se imprimió.
+
+
+## 11. ORDEN DEL PROPIETARIO — controles, construcción, combate, recursos y vehículos (pendiente)
+
+Esta sección es una especificación de producto para el siguiente agente. Todo lo descrito aquí está PENDIENTE de implementación y validación, salvo que otro apartado y pruebas actuales demuestren explícitamente lo contrario. No marcarlo como terminado por existir botones, modelos, marcadores o prototipos.
+
+### 11.1 Auditoría y rediseño de controles táctiles
+- Auditar todos los controles visibles de HUD y probar cada uno en ejecución real.
+- El botón AGACHARSE actualmente funciona según el propietario; conservar su comportamiento y no romperlo.
+- Los cuadros/botones genéricos restantes que no ejecutan ninguna acción deben dejar de mostrarse como si fueran funcionales: implementar su acción real o retirarlos/ocultarlos hasta que exista.
+- No dejar controles decorativos, áreas táctiles muertas ni botones que acepten pulsación sin producir un resultado observable.
+- Documentar para cada control: nombre, acción, modo (toque/mantener/alternar), estado visual, prioridad táctil y prueba automática/manual asociada.
+- Verificar simultaneidad de joystick, cámara y botones, sin que un dedo cancele la acción de otro; probar también release/cancel y orientación horizontal.
+- Añadir pruebas de interacción que comprueben que cada botón cambia el estado esperado del jugador o abre el panel correcto. La inspección de escena por sí sola no basta.
+
+### 11.2 Menú de construcción visual
+- Crear un menú de construcción accesible desde un control funcional del HUD.
+- Mostrar piezas con imágenes/miniaturas reales de cada pieza (por ejemplo: cimientos, suelos, paredes, esquinas, puertas, ventanas, escaleras y techos); no usar una lista de cuadrados genéricos ni iconos repetidos como sustituto de las piezas.
+- Cada tarjeta debe mostrar la imagen de la pieza, nombre, coste de materiales y requisitos; permitir seleccionar una pieza y ver una previsualización colocable en el mundo.
+- El sistema debe contemplar rotación, ajuste a rejilla/superficies, validación de ubicación, colisión y confirmación/cancelación de colocación.
+- La interfaz debe ser legible en Android y no tapar innecesariamente la vista del mundo.
+
+### 11.3 Diseño de combinación de piezas y fabricación — DISCUTIR ANTES DE IMPLEMENTAR
+- Diseñar junto al propietario cómo se combinan las piezas para producir objetos/estructuras; no inventar ni cerrar recetas definitivas sin esa discusión.
+- Separar claramente: piezas estructurales de construcción, herramientas, armas, componentes mecánicos y materiales consumibles.
+- Antes de programar, presentar una propuesta visual y una tabla de recetas con entradas, cantidades, estación/herramienta requerida, resultado y progresión; revisar que las combinaciones tengan lógica y no sean arbitrarias.
+- La construcción debe permitir componer estructuras mediante piezas compatibles y conexiones válidas, no limitarse a colocar edificios completos prefabricados.
+
+### 11.4 Armas y combate
+- Implementar armas utilizables por el jugador, con modelos/representación visual, animaciones, manejo y respuesta de impacto.
+- Incorporar NPCs peligrosos/hostiles que aporten riesgo y desafío al mundo abierto, con detección, persecución/ataque, daño, reacción y posibilidad de perder al jugador.
+- El combate debe ser divertido y legible en pantalla móvil; equilibrar dificultad, distancias, daño y frecuencia de encuentros.
+- No presentar NPCs pasivos, marcadores vacíos o modelos estáticos como sistema de combate terminado.
+
+### 11.5 Vehículo todoterreno, vuelco y daños
+- Añadir un vehículo todoterreno conducible con física real, suspensión y respuesta al terreno; no un modelo que simplemente se desplace por código sin comportamiento físico.
+- El vehículo debe poder perder estabilidad y volcarse al tomar curvas, caer o chocar, con respuesta física coherente y recuperación limitada/definida.
+- Los choques reducen un valor persistente de integridad/vida del vehículo según severidad; mostrar el estado de daños de forma comprensible.
+- Al llegar la integridad a cero, el vehículo queda inmovilizado, no se puede conducir ni mover por motor propio y empieza a emitir humo negro visible. No debe volver a funcionar hasta repararlo.
+- Reparar consume chatarra de metal; definir cantidad, interfaz y feedback antes de cerrar la mecánica.
+- Probar colisiones, vuelcos, inmovilización, humo, persistencia del daño y reparación; evitar que el vehículo atraviese el terreno u objetos sólidos.
+
+### 11.6 Recursos metálicos y herramientas — progresión por definir
+- Añadir al mundo un tipo de roca/mineral que contenga metal, reconocible visualmente como recurso minable.
+- La extracción de ese mineral requiere un pico de metal, según la regla indicada por el propietario.
+- El mundo debe entregar al jugador al iniciar una partida un pico de piedra, un hacha de piedra y acceso al módulo de construcción.
+- Resolver en el diseño de progresión el origen del primer metal/pico metálico para evitar un bloqueo circular (si el mineral metálico solo puede extraerse con pico de metal, definir una fuente inicial de metal: chatarra recuperable, botín u otro método aprobado por el propietario).
+- La chatarra metálica necesaria para reparar el todoterreno debe tener una fuente obtenible y una economía equilibrada.
+- No asumir recetas, cantidades ni estaciones finales: proponerlas al propietario para discusión antes de implementarlas.
+
+### 11.7 Reglas de continuidad para cualquier agente
+- Leer PLAN.md completo antes de modificar sistemas relacionados y revisar el estado real del código, assets, commits, Actions y pruebas.
+- Mantener esta sección como fuente de requisitos del propietario. Si una decisión cambia, actualizar el plan con la nueva decisión y su fecha; no borrar requisitos sin autorización.
+- Distinguir en reportes implementado, probado en CI, inspeccionado visualmente y confirmado en teléfono.
+- No marcar una mecánica como completa solo porque exista su botón, escena, modelo o script: debe funcionar en el juego y tener pruebas reproducibles.
+- Las decisiones de recetas, combinaciones y progresión de materiales requieren discusión/aprobación del propietario antes de codificar el sistema definitivo.
