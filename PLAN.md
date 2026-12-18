@@ -584,7 +584,7 @@ Esta sección es una especificación de producto para el siguiente agente. Todo 
 - Prioridad de la demo: corregir controles táctiles y HUD; hacer que el personaje y el mundo respondan bien; mantener fauna y ambiente que hagan que el mundo se sienta vivo; elegir junto al propietario solo unas pocas actividades/mecánicas que formen un ciclo divertido.
 - Armas completas, NPCs hostiles, todoterreno con daños/reparación, minería metálica avanzada y fabricación extensa se consideran **POST-DEMO por defecto**, salvo que el propietario elija explícitamente una versión pequeña de alguna de ellas para hacer más divertida la demo.
 - El propietario confirma que existe la idea de un **pico metálico** y que la roca/mineral metálico requerirá ese pico. Esta regla queda registrada como intención de diseño, pero la minería y su progresión no se implementan automáticamente en la demo.
-- Las herramientas iniciales (pico de piedra y hacha de piedra) y el acceso al módulo de construcción siguen siendo objetivos de diseño; se decidirá con el propietario cuáles entran en la demo y en qué versión mínima.
+- Las herramientas iniciales (pico de piedra y hacha de piedra) siguen sujetas a decisión de alcance. **La construcción SÍ está aprobada para la demo**: debe incluir un catálogo inicial pequeño, suficiente para levantar una casa completa; sus módulos/piezas podrán ampliarse después.
 - El menú de construcción visual puede diseñarse ahora, pero el alcance inicial debe ser pequeño: pocas piezas útiles y combinables. La lista de piezas, recetas, cantidades y progresión se discuten y aprueban con el propietario antes de implementarse.
 - No ampliar el alcance de la demo por iniciativa propia. Antes de iniciar cada sistema nuevo, explicar brevemente qué experiencia aporta, cuál es su coste/impacto y qué alternativa más sencilla existe; esperar la decisión del propietario cuando afecte a diseño o progresión.
 - Criterio de demo: **divertida y coherente antes que grande en número de funciones**. Preferir pocas mecánicas completas, conectadas y probadas a muchas funciones a medio hacer.
@@ -595,3 +595,16 @@ Esta sección es una especificación de producto para el siguiente agente. Todo 
 - Distinguir en reportes implementado, probado en CI, inspeccionado visualmente y confirmado en teléfono.
 - No marcar una mecánica como completa solo porque exista su botón, escena, modelo o script: debe funcionar en el juego y tener pruebas reproducibles.
 - Las decisiones de recetas, combinaciones y progresión de materiales requieren discusión/aprobación del propietario antes de codificar el sistema definitivo.
+
+
+### 11.9 Decisiones aprobadas para la DEMO — construcción, supervivencia e identidad del proyecto (2026-12-18)
+
+Estas decisiones fueron confirmadas expresamente por el propietario y tienen prioridad sobre notas anteriores que las dejaran pendientes:
+
+1. **Construcción incluida en la demo:** el jugador podrá construir desde la demo. El primer catálogo será pequeño, pero deberá permitir construir una casa completa con piezas modulares. El sistema se diseñará para ampliar el catálogo en futuras versiones sin rehacer su base.
+2. **Interacción sencilla, coste equilibrado:** seleccionar una pieza visual, previsualizarla, colocarla, rotarla cuando corresponda y confirmar/cancelar. La facilidad está en la interfaz y el procedimiento, no en regalar recursos: reunir materiales debe exigir esfuerzo razonable, sin ser trivial ni excesivamente tedioso. Las recetas y cantidades concretas todavía requieren discusión y aprobación del propietario.
+3. **Hambre simplificada:** la demo tendrá un solo tipo de comida cocinable en una fogata. No añadir un catálogo amplio de alimentos, recetas o estaciones de cocina en esta primera versión.
+4. **Agua — dos métodos como requisito; implementación por definir:** el propietario quiere dos formas de conseguir agua, con un sistema lo más sencillo posible para limitar el coste de desarrollo. Todavía no se han aprobado los dos métodos concretos. La propuesta de recoger agua de una fuente natural y recolectar lluvia mediante un recipiente queda como PROPUESTA, no como decisión final; discutir antes de implementarla.
+5. **Créditos y atribución:** no mostrar créditos como botón ni panel permanente en el HUD/pantalla de juego. Colocar un botón «Créditos» dentro de Opciones/Configuración; desde allí se podrá consultar la atribución de assets y sus autores/licencias/URLs. Mantener también el manifiesto técnico del repositorio.
+6. **Nombre de trabajo:** el propietario llama al proyecto «Proyecto Frankenstein» durante el desarrollo, porque el juego se ensambla con assets gratuitos de distintos creadores. Es un nombre interno/provisional; no implica cambiar el título visible del juego ni borrar la atribución de los autores originales.
+7. **Regla de alcance:** priorizar un ciclo pequeño, completo y divertido. No ampliar automáticamente la comida, el agua, la construcción ni la fabricación con sistemas complejos. Explicar alternativas y esperar aprobación para las decisiones de diseño que aún estén abiertas.
