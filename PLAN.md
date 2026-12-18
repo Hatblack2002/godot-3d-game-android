@@ -608,3 +608,37 @@ Estas decisiones fueron confirmadas expresamente por el propietario y tienen pri
 5. **Créditos y atribución:** no mostrar créditos como botón ni panel permanente en el HUD/pantalla de juego. Colocar un botón «Créditos» dentro de Opciones/Configuración; desde allí se podrá consultar la atribución de assets y sus autores/licencias/URLs. Mantener también el manifiesto técnico del repositorio.
 6. **Nombre de trabajo:** el propietario llama al proyecto «Proyecto Frankenstein» durante el desarrollo, porque el juego se ensambla con assets gratuitos de distintos creadores. Es un nombre interno/provisional; no implica cambiar el título visible del juego ni borrar la atribución de los autores originales.
 7. **Regla de alcance:** priorizar un ciclo pequeño, completo y divertido. No ampliar automáticamente la comida, el agua, la construcción ni la fabricación con sistemas complejos. Explicar alternativas y esperar aprobación para las decisiones de diseño que aún estén abiertas.
+
+### 11.10 Edificios grandes y puntos de exploración/saqueo para la DEMO (2026-12-18)
+
+Decisión aprobada por el propietario:
+
+- La demo debe contar con **cuatro edificios grandes** distribuidos como puntos de interés del mundo. Su función principal es dar al jugador destinos claros para explorar, buscar botín y conseguir materiales.
+- Los edificios deben tener **diseños arquitectónicos variados**. No repetir cuatro copias del mismo edificio ni limitarse a casitas pequeñas. Se permite combinar modelos y piezas de distintos packs compatibles para lograr variedad.
+- Priorizar modelos 3D con interiores transitables y espacios utilizables, como almacenes, edificios abandonados, construcciones de varias habitaciones o niveles y edificios de exploración de mayor tamaño. La selección concreta dependerá de los assets disponibles, su licencia y su coste de rendimiento/almacenamiento en Android.
+- Los edificios pueden estar vacíos estructuralmente: se rellenarán de forma selectiva con elementos de ambientación y contenedores de botín, por ejemplo barriles, cajas, estanterías y cofres. Deben conservar espacios para explorar y descubrir objetos; no saturar todas las habitaciones.
+- Los cuatro edificios son puntos de interés para loot/farmeo, no simples decorados inaccesibles.
+- **Responsabilidad de preparación:** buscar, comparar y preparar los modelos/assets adecuados, comprobando interiores, licencia, atribución, tamaño y coste móvil. El propietario se encargará de colocarlos en el mapa. No mover ni colocar edificios en el mapa sin una instrucción expresa del propietario.
+- Un pack candidato es *Unfinished Buildings Set* de loafbrr (CC0), que ofrece interiores, piezas modulares y varios edificios prefabricados. Es una fuente candidata, no una selección definitiva ni prueba de integración. Antes de incorporarlo, verificar los archivos descargables, su estructura, compatibilidad real con Godot y rendimiento; combinarlo con otros diseños si hace falta variedad.
+- No declarar los cuatro edificios terminados por descargar modelos: deben estar integrados, ser accesibles por dentro y funcionar como ubicaciones de exploración. La colocación final en el mapa queda a cargo del propietario.
+
+### 11.11 Mercader sencillo para la DEMO — alcance aprobado, economía por definir (2026-12-18)
+
+El propietario quiere incluir en la demo una primera versión funcional de comercio para demostrar la mecánica y permitir ampliarla más adelante.
+
+**Flujo de interacción aprobado:**
+1. Un NPC mercader estará situado en el mundo, dentro de un edificio o en una pequeña caseta/puesto.
+2. Cuando el jugador apunte al NPC dentro de la distancia válida de interacción, aparecerá un botón contextual.
+3. Al pulsarlo, se abrirá una interfaz sencilla con dos opciones: **Comprar** y **Vender**.
+4. En **Vender**, el jugador podrá ofrecer materiales que lleve en su inventario (la madera es el ejemplo inicial). La interfaz mostrará cuánto ofrece el mercader por cada material.
+5. En **Comprar**, el mercader ofrecerá un catálogo pequeño de artículos útiles; clavos y piezas/paredes de construcción son ejemplos propuestos por el propietario.
+6. Las operaciones deben afectar realmente al inventario del jugador y al saldo/valor de intercambio que se defina; no basta con una interfaz decorativa.
+
+**Límites de la versión demo:**
+- Mantener un catálogo pequeño y precios sencillos, suficiente para probar el ciclo de comprar y vender.
+- Diseñar la estructura para poder ampliar artículos y precios en el futuro sin rehacer el sistema.
+- No añadir por ahora regateo, economía dinámica, comerciantes ambulantes, misiones comerciales ni sistemas extensos de comercio.
+- La moneda o forma exacta de pago, los precios, cantidades, artículos iniciales y reglas de equilibrio quedan **PENDIENTES de definir con el propietario**. No inventar esos valores ni cerrar una economía definitiva antes de discutirlos.
+- La demo es offline: el comercio debe funcionar localmente y no depender de servidor, cuentas ni sincronización online.
+- Mantener el mercader como una función pequeña y completa, integrada con el inventario; no ampliar su alcance por iniciativa propia.
+
