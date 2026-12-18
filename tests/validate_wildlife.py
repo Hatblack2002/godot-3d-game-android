@@ -16,7 +16,7 @@ checks = (
     ("ciervo con clips originales de pastoreo y locomocion",
      r"DEER_RIG name=Deer0 clips=(?=.*Idle)(?=.*Idle_2)(?=.*Idle_Headlow)(?=.*Eating)(?=.*Walk)(?=.*Gallop).*"),
     ("sistema de alerta y respuesta de manada",
-     r"DEER_BEHAVIOR_SETUP alert=22m flee=8m herd_panic=24m graze=Eating locomotion=Walk\|Gallop"),
+     r"DEER_BEHAVIOR_SETUP alert=22m flee=8m herd_panic=24m graze=Eating rest=Idle_Headlow idle_variant=Idle_2 locomotion=Walk\\|Gallop"),
     ("ciervo en galope", r"DEER_ANIMATION name=Deer0 clip=(?:Gallop|Run)"),
     ("ciervo capturado", r"DEER_VISUAL animation=(?:Gallop|Run)"),
     ("ave con rig", r"BIRD_RIG name=Bird0 clips=.*Fly"),
