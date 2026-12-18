@@ -34,6 +34,34 @@ func _run() -> void:
         await process_frame
     var map_ready := controls.get("_map_texture") != null
 
+    # Verifica que correr sea mantener y que se desactive al levantar el dedo.
+    var run_down := InputEventScreenTouch.new()
+    run_down.index = 2
+    run_down.pressed = true
+    run_down.position = Vector2(1160.0, 520.0)
+    controls.call("_handle_touch", run_down)
+    var run_pressed := bool(player.get("force_run"))
+    var run_up := InputEventScreenTouch.new()
+    run_up.index = 2
+    run_up.pressed = false
+    run_up.position = run_down.position
+    controls.call("_handle_touch", run_up)
+    var run_released := not bool(player.get("force_run"))
+
+    # El minimapa se puede ampliar y cerrar tocando la pantalla.
+    var map_down := InputEventScreenTouch.new()
+    map_down.index = 3
+    map_down.pressed = true
+    map_down.position = Vector2(1185.0, 95.0)
+    controls.call("_handle_touch", map_down)
+    var map_expanded := bool(controls.get("_map_expanded"))
+    var map_close := InputEventScreenTouch.new()
+    map_close.index = 4
+    map_close.pressed = true
+    map_close.position = Vector2(640.0, 360.0)
+    controls.call("_handle_touch", map_close)
+    var map_closed := not bool(controls.get("_map_expanded"))
+
     var start := player.global_position
     var down := InputEventScreenTouch.new()
     down.index = 0
@@ -64,10 +92,13 @@ func _run() -> void:
     var end := player.global_position
     var dist := start.distance_to(end)
     var on_floor := player.is_on_floor()
-    var ok := dist > 2.0 and on_floor and joystick_ok and released and map_ready
-    print("PLAYER_MOVE_TEST from=%.2f,%.2f,%.2f to=%.2f,%.2f,%.2f dist=%.2f on_floor=%s joystick=%s released=%s map_ready=%s ok=%s" % [
+    var ok := dist > 2.0 and on_floor and joystick_ok and released and map_ready \
+        and run_pressed and run_released and map_expanded and map_closed
+    print("PLAYER_MOVE_TEST from=%.2f,%.2f,%.2f to=%.2f,%.2f,%.2f dist=%.2f on_floor=%s joystick=%s released=%s run_pressed=%s run_released=%s map_ready=%s map_expanded=%s map_closed=%s ok=%s" % [
         start.x, start.y, start.z, end.x, end.y, end.z, dist,
         "true" if on_floor else "false", "true" if joystick_ok else "false",
-        "true" if released else "false", "true" if map_ready else "false",
+        "true" if released else "false", "true" if run_pressed else "false",
+        "true" if run_released else "false", "true" if map_ready else "false",
+        "true" if map_expanded else "false", "true" if map_closed else "false",
         "true" if ok else "false"])
     quit(0 if ok else 2)
