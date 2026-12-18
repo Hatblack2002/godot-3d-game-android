@@ -50,6 +50,7 @@ func _ready() -> void:
                         "timer": randf_range(0.8, 2.0),
                         "look_phase": randf() * TAU,
                         "look_origin": deer.rotation.y,
+                        "alert_cooldown": 0.0,
                         "zone": -1,
                 }
                 _deer.append(entry)
@@ -72,11 +73,12 @@ func _physics_process(delta: float) -> void:
                         _respawn_near(entry, player, world)
                         continue
 
+                entry["alert_cooldown"] = maxf(0.0, float(entry["alert_cooldown"]) - delta)
                 var state: String = entry["state"]
                 if state != "flee" and (distance < FLEE_RADIUS or _near_fleeing_herd(deer)):
                         _start_flee(entry, player)
                         state = "flee"
-                elif state in ["idle", "graze", "wander", "look"] and distance < ALERT_RADIUS:
+                elif state in ["idle", "graze", "wander", "look"] and distance < ALERT_RADIUS and float(entry["alert_cooldown"]) <= 0.0:
                         entry["state"] = "alert"
                         entry["timer"] = randf_range(0.65, 1.35)
                         entry["look_origin"] = deer.rotation.y
@@ -183,6 +185,7 @@ func _update_alert(entry: Dictionary, player: Node3D, delta: float) -> void:
         if deer.global_position.distance_to(player.global_position) < FLEE_RADIUS:
                 _start_flee(entry, player)
         elif float(entry["timer"]) <= 0.0:
+                entry["alert_cooldown"] = randf_range(3.0, 5.0)
                 _set_idle(entry, randf_range(1.0, 2.0))
 
 
@@ -204,7 +207,7 @@ func _set_flee_target(entry: Dictionary, player: Node3D) -> void:
                 away = Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
         var base_angle := atan2(away.x, away.z)
         var world := get_tree().get_first_node_in_group("world")
-        var best := deer.global_position + away.normalized() * FLEE_MIN
+        var best := deer.global_position
         var best_score := -INF
         for attempt in range(12):
                 var angle := base_angle + randf_range(-0.75, 0.75)
