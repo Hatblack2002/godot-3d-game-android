@@ -529,8 +529,10 @@ def main() -> None:
     # ORDEN 0.7 Bloque B: condiciones de cierre (celdas VERDE/ROJO/PENDIENTE)
     birds_state = ("VERDE" if "BIRDS_SETUP pool=6" in text and "BIRDS_FLEE" in text
                    and "BIRDS_CAPTURE visible_nodes=6" in text else "PENDIENTE")
+    deer_capture_match = re.search(r"DEER_CAPTURE visible_nodes=(\\d+)", text)
     animals_state = ("VERDE" if "ANIMALS_SETUP pool=3" in text and "DEER_RECYCLE" in text
-                     and "DEER_CAPTURE visible_nodes=3" in text else "PENDIENTE")
+                     and deer_capture_match and int(deer_capture_match.group(1)) >= 3
+                     and "DEER_HARD_GATE_PASS" in text else "PENDIENTE")
     audio_state_b = ("VERDE" if "AMBIENT_SETUP buses=Ambient|SFX wind=true birds=true "
                      "crickets=true shore=true" in text
                      and re.search(r"STEPS_SURFACES grass=ok soil=ok rock=ok water=ok "
@@ -550,7 +552,7 @@ def main() -> None:
         f"visible_nodes=6 |",
         f"| 10 | Animales terrestres CC0 (ciervo): pastar/deambular/huir, máx por "
         f"zona, pooling | {animals_state} | ANIMALS_SETUP pool=3, DEER_RECYCLE, "
-        f"DEER_CAPTURE visible_nodes=3 |",
+        f"DEER_CAPTURE visible_nodes>=3 + DEER_HARD_GATE_PASS |",
         f"| 11 | Cabañas enterables con puerta que abre/cierra, colisiones, luz "
         f"interior, mobiliario real y npc_slot | {cabin_state} | CABINS built, "
         f"DOOR_SETUP/OPEN/CLOSE, cabin-interior.png, npc_slots=2 por cabaña |",
