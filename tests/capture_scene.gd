@@ -329,6 +329,16 @@ func _capture_main_scene() -> void:
                 await physics_frame
         var target_bird := world.find_child("Bird0", true, false) as Node3D
         if target_bird != null:
+                # Prueba de comportamiento en Godot: aterrizaje real sobre la
+                # altura del terreno, pausa y clip Peck antes de acercar al jugador.
+                var bird_manager := world.get_node_or_null("BirdManager")
+                var bird_entries: Array = bird_manager.get("_birds") if bird_manager != null else []
+                if not bird_entries.is_empty():
+                        target_bird.global_position.y = float(world.call("height_at",
+                                        target_bird.global_position.x, target_bird.global_position.z)) + 0.12
+                        bird_manager.call("_begin_perch", bird_entries[0])
+                        for frame in range(90):
+                                await physics_frame
                 player.velocity = Vector3.ZERO
                 player.global_position = target_bird.global_position - Vector3(0.0, 4.0, -5.0)
                 var to_bird := (target_bird.global_position - player.global_position).normalized()
