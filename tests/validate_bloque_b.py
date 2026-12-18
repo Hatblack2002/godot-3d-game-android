@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Prueba del Bloque B de ORDEN 0.7 (vida del mundo) sobre capture.log.
 
-Puntos 8-11:
+Puntos 8-10:
 - 8  AMBIENT_SETUP: buses Ambient/SFX + viento + aves de día + grillos de
      noche + agua de orilla; STEPS_SURFACES con las 4 superficies + salto y
      aterrizaje; AUDIO_STEP con campo surface=.
 - 9  BIRDS_SETUP + BIRDS_FLEE (huida con sonido) + BIRDS_CAPTURE.
 - 10 ANIMALS_SETUP + DEER_RECYCLE (pooling y límite por zona) + DEER_CAPTURE.
-- 11 CABINS built>=1 + DOOR_SETUP + DOOR_TEST open/close + npc_slots.
+- Las cabañas están pospuestas y no forman parte de esta validación.
 Falla si falta cualquier evidencia.
 """
 from pathlib import Path
@@ -57,22 +57,14 @@ def main() -> None:
     if "DEER_RECYCLE" not in log:
         errors.append("capture.log sin DEER_RECYCLE (el pooling no recolocó ciervos)")
 
-    # ---- punto 11: cabañas ----------------------------------------------
-    cabins = re.findall(r"CABINS built=(\d+)", log)
-    if not cabins or int(cabins[-1]) < 1:
-        errors.append("capture.log sin CABINS built>=1 (no se construyó la cabaña)")
-    if "DOOR_SETUP" not in log:
-        errors.append("capture.log sin DOOR_SETUP (la puerta no se montó)")
-    if "DOOR_OPEN" not in log or "DOOR_CLOSE" not in log:
-        errors.append("capture.log sin DOOR_OPEN/DOOR_CLOSE (la puerta no abre y cierra)")
-    if "DOOR_TEST open_close=true" not in log:
-        errors.append("capture.log sin DOOR_TEST open_close=true")
+    # Las cabañas están pospuestas; no exigir edificios, puertas ni npc_slots
+    # hasta que se apruebe su reintroducción tras la navegación física animal.
 
     if errors:
         print("\n".join(errors), file=sys.stderr)
         sys.exit(1)
     print("PASS: ambiente con buses y 4 capas, pasos por superficie, aves con huida,")
-    print("      ciervos con pooling y cabaña con puerta funcional y npc_slots.")
+    print("      ciervos con pooling; cabañas correctamente pospuestas.")
 
 
 if __name__ == "__main__":
