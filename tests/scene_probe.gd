@@ -192,9 +192,9 @@ func _probe() -> void:
             door_interactive = true
         for child in current.get_children():
             stack.append(child)
+    # Cabañas pospuestas por orden del propietario: no bloquear el probe.
     var bloque_b_ok := ambient != null and animal_manager != null \
-            and bird_manager != null and cabin_count >= 1 and npc_slots >= 2 \
-            and door_interactive
+            and bird_manager != null
 
     var capsule_ok := absf(capsule_height - 1.75) < 0.01
     var eye_ok := absf(eye_height - 1.65) < 0.01
