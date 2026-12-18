@@ -76,6 +76,8 @@ jobs:
           python3 tools/download_animated_birds.py
           python3 tools/inspect_wildlife_glb.py | tee wildlife-asset-inspection.log
           python3 tools/download_ambient_audio.py
+          # Asset de edificio grande CC0: descargar y auditar el GLB ANTES de importarlo.
+          python3 tools/download_building_assets.py | tee building-asset-audit.log
 
       - name: Import and process project in Godot
         run: |
