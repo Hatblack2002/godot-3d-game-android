@@ -198,7 +198,7 @@ jobs:
 
       - name: Hard gate deer animation and terrain placement
         run: |
-          python3 tests/validate_deer.py
+          python3 tests/validate_deer.py | tee -a capture.log
 
       - name: Export Android ARM64 release APK (gate duro, max 50 MB)
         run: |
