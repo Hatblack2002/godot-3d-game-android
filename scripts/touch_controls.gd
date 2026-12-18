@@ -144,7 +144,7 @@ func _build_buttons() -> void:
                         "rect": _btn_rect(id),
                         "index": -1,
                         "pressed": false,
-                        "on": id == "run",
+                        "on": false,
                 })
         var draw_layer := Control.new()
         draw_layer.name = "TouchUILayer"
@@ -375,6 +375,8 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
                 # (anti toque fantasma).
                 var button := _button_by_index(event.index)
                 if not button.is_empty():
+                        if button["id"] == "run":
+                                _set_run(false)
                         button["index"] = -1
                         button["pressed"] = false
                         return
