@@ -162,9 +162,11 @@ func _build_buttons() -> void:
 func _build_map_texture() -> void:
         var world := get_tree().get_first_node_in_group("world")
         var waits := 0
-        while (world == null or int(world.get("grid_side")) <= 1) and waits < 240:
+        var heights: PackedFloat32Array = world.get("height_grid") if world != null else PackedFloat32Array()
+        while (world == null or heights.size() < 2) and waits < 240:
                 await get_tree().process_frame
                 world = get_tree().get_first_node_in_group("world")
+                heights = world.get("height_grid") if world != null else PackedFloat32Array()
                 waits += 1
         if world == null or not world.has_method("height_at"):
                 push_error("MAP_BUILD: no se encontro el terreno real")
