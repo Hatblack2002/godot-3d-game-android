@@ -389,7 +389,7 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 func _handle_drag(event: InputEventScreenDrag) -> void:
         var position := event.position
         var button := _button_by_index(event.index)
-        if button != null:
+        if not button.is_empty():
                 # Dedo salió del botón: soltarlo (sin fantasmas).
                 if not button["rect"].has_point(position):
                         button["index"] = -1
@@ -509,6 +509,8 @@ func _draw_ui() -> void:
                 layer_control.draw_circle(_joy_knob, 30.0, Color(0.92, 0.95, 0.98, 0.75))
                 layer_control.draw_circle(_joy_knob, 30.0, Color(0.1, 0.45, 0.75, 0.35))
         for button in _buttons:
+                if String(button["id"]) == "map":
+                        continue
                 var rect := button["rect"] as Rect2
                 var pressed := bool(button["pressed"])
                 var toggled := bool(button["on"])
@@ -527,8 +529,6 @@ func _draw_ui() -> void:
                         "interact": text = "USAR"
                         "settings": text = "AJUSTES"
                         "credits": text = "CRÉDITOS"
-                        if String(button["id"]) == "map":
-                        continue
                 var font := ThemeDB.fallback_font
                 var font_size := 22 if rect.size.x > 120 else 16
                 var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
