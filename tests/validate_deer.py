@@ -47,4 +47,4 @@ capture = re.search(r"DEER_CAPTURE visible_nodes=(\d+)", log)
 if not capture or int(capture.group(1)) < 3:
     raise SystemExit("DEER_HARD_GATE_FAIL: expected three deer in scene capture")
 
-print("DEER_HARD_GATE_PASS rig=CC0_Quaternius clips=13 spawn=3_on_land idle=Idle|Idle_2|Idle_Headlow graze=Eating walk=Walk flee=Gallop")
+result = "DEER_HARD_GATE_PASS rig=CC0_Quaternius clips=13 spawn=3_on_land idle=Idle|Idle_2|Idle_Headlow graze=Eating walk=Walk flee=Gallop"\nwith log_path.open("a", encoding="utf-8") as output:\n    output.write(result + "\\n")\nprint(result)
