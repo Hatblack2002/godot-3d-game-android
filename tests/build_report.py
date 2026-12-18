@@ -95,6 +95,8 @@ def main() -> None:
 
     # Malla
     text = capture_log()
+    if "DEER_HARD_GATE_FAIL" in text:
+        raise SystemExit("Deer animation hard gate failed; APK is not eligible for upload.")
     mesh_stats = "PENDIENTE (no se encontro TERRAIN_MESH en capture.log)"
     mesh_match = None
     if text:
