@@ -34,11 +34,19 @@ func _run() -> void:
         await process_frame
     var map_ready := controls.get("_map_texture") != null
 
+    # Recalcula los rectángulos tras inicializar el viewport headless.
+    # La CI no garantiza 1280x720; las coordenadas fijas hacían que el toque
+    # no alcanzara el botón CORRER aunque el movimiento sí funcionara.
+    var buttons: Array = controls.get("_buttons")
+    for button in buttons:
+        button["rect"] = controls.call("_btn_rect", String(button["id"]))
+
     # Verifica que correr sea mantener y que se desactive al levantar el dedo.
     var run_down := InputEventScreenTouch.new()
     run_down.index = 2
     run_down.pressed = true
-    run_down.position = Vector2(1160.0, 520.0)
+    var run_rect: Rect2 = controls.call("_btn_rect", "run")
+    run_down.position = run_rect.get_center()
     controls.call("_handle_touch", run_down)
     var run_pressed := bool(player.get("force_run"))
     var run_up := InputEventScreenTouch.new()
@@ -52,7 +60,8 @@ func _run() -> void:
     var map_down := InputEventScreenTouch.new()
     map_down.index = 3
     map_down.pressed = true
-    map_down.position = Vector2(1185.0, 95.0)
+    var map_rect: Rect2 = controls.call("_btn_rect", "map")
+    map_down.position = map_rect.get_center()
     controls.call("_handle_touch", map_down)
     var map_expanded := bool(controls.get("_map_expanded"))
     var map_close := InputEventScreenTouch.new()

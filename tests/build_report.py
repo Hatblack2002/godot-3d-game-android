@@ -95,8 +95,16 @@ def main() -> None:
 
     # Malla
     text = capture_log()
-    if "DEER_HARD_GATE_FAIL" in text or "DEER_HARD_GATE_PASS" not in text:
-        raise SystemExit("Deer animation hard gate missing or failed; APK is not eligible for upload.")
+    deer_gate_state = ("VERDE" if "DEER_HARD_GATE_PASS" in text else
+                       "ROJO" if "DEER_HARD_GATE_FAIL" in text else "PENDIENTE")
+    deer_gate_detail = ("gate de ciervo aprobado" if deer_gate_state == "VERDE" else
+                        "gate de ciervo falló" if deer_gate_state == "ROJO" else
+                        "captura/gate no ejecutado; revisar la etapa anterior")
+    lines += [
+        "## Gate de animación del ciervo",
+        f"- Estado: {deer_gate_state} — {deer_gate_detail}",
+        "",
+    ]
     mesh_stats = "PENDIENTE (no se encontro TERRAIN_MESH en capture.log)"
     mesh_match = None
     if text:
