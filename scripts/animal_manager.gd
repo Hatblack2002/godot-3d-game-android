@@ -54,7 +54,7 @@ func _ready() -> void:
                         "zone": -1,
                 }
                 _deer.append(entry)
-                _play(entry, "Idle")
+                _initialize_deer_behavior(entry, index, world)
         print("ANIMALS_SETUP pool=%d max_per_zone=%d zone=%.0f asset=deer_cc0_rigged" % [
                         POOL_SIZE, MAX_PER_ZONE, ZONE_SIZE])
         print("DEER_BEHAVIOR_SETUP alert=%.0fm flee=%.0fm herd_panic=%.0fm graze=Eating rest=Idle_Headlow idle_variant=Idle_2 locomotion=Walk|Gallop" % [
@@ -140,6 +140,28 @@ func _sample_initial_position(player: Node3D, world: Node) -> Vector3:
         var fallback_x := clampf(origin.x + 32.0, -ISLAND_LIMIT, ISLAND_LIMIT)
         var fallback_z := clampf(origin.z + 24.0, -ISLAND_LIMIT, ISLAND_LIMIT)
         return Vector3(fallback_x, _ground_height(world, fallback_x, fallback_z), fallback_z)
+
+
+func _initialize_deer_behavior(entry: Dictionary, index: int, world: Node) -> void:
+        # Arranque variado y reproducible: caminar, pastar y descansar a la vez.
+        if index == 0:
+                var target := _sample_ground_target(entry["node"] as Node3D, world, WANDER_MIN, WANDER_MAX)
+                if target != Vector3.INF:
+                        entry["state"] = "wander"
+                        entry["target"] = target
+                        _play(entry, "Walk")
+                else:
+                        _play(entry, "Idle")
+        elif index == 1:
+                entry["state"] = "graze"
+                entry["timer"] = randf_range(4.0, 6.0)
+                _play(entry, "Eating")
+        elif index == 2:
+                entry["state"] = "rest"
+                entry["timer"] = randf_range(3.0, 5.0)
+                _play(entry, "Idle_Headlow")
+        else:
+                _play(entry, "Idle")
 
 
 func _choose_idle_activity(entry: Dictionary, world: Node) -> void:
