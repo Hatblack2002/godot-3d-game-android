@@ -529,7 +529,7 @@ def main() -> None:
     # ORDEN 0.7 Bloque B: condiciones de cierre (celdas VERDE/ROJO/PENDIENTE)
     birds_state = ("VERDE" if "BIRDS_SETUP pool=6" in text and "BIRDS_FLEE" in text
                    and "BIRDS_CAPTURE visible_nodes=6" in text else "PENDIENTE")
-    deer_capture_match = re.search(r"DEER_CAPTURE visible_nodes=(\\d+)", text)
+    deer_capture_match = re.search(r"DEER_CAPTURE visible_nodes=(\d+)", text)
     animals_state = ("VERDE" if "ANIMALS_SETUP pool=3" in text and "DEER_RECYCLE" in text
                      and deer_capture_match and int(deer_capture_match.group(1)) >= 3
                      and "DEER_HARD_GATE_PASS" in text else "PENDIENTE")
