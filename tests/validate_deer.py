@@ -46,6 +46,8 @@ if not re.search(
     r"graze=Eating rest=Idle_Headlow idle_variant=Idle_2 locomotion=Walk\|Gallop", log
 ):
     fail("behavior state machine not initialized")
+if not re.search(r"DEER_STATE name=Deer0 state=alert distance=", log):
+    fail("deer alert reaction was not triggered")
 
 for label, pattern in (
     ("walking clip did not play", r"DEER_ANIMATION name=Deer0 clip=Walk"),
