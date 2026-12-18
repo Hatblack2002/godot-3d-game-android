@@ -304,11 +304,27 @@ func _capture_main_scene() -> void:
                 await physics_frame
         player.set("camera_pitch", 0.1)
         var deer_seen := _count_group_nodes(world, "Deer")
+        var target_deer := world.find_child("Deer0", true, false) as Node3D
+        var diagnostic_wildlife := world.get_node_or_null("DiagnosticAerial") as Camera3D
+        if target_deer != null:
+                player.global_position = target_deer.global_position + Vector3(0.0, 0.0, 4.0)
+                for frame in range(8):
+                        await physics_frame
+                var deer_anim := _find_animation_player(target_deer)
+                print("DEER_VISUAL animation=%s position=%.2f,%.2f,%.2f" % [
+                        deer_anim.current_animation if deer_anim != null else "<missing>",
+                        target_deer.global_position.x, target_deer.global_position.y, target_deer.global_position.z])
+                if diagnostic_wildlife != null:
+                        diagnostic_wildlife.make_current()
+                        diagnostic_wildlife.look_at_from_position(
+                                target_deer.global_position + Vector3(4.0, 2.8, 5.5),
+                                target_deer.global_position + Vector3(0.0, 0.9, 0.0), Vector3.UP)
+                        for frame in range(3):
+                                await process_frame
         print("DEER_CAPTURE visible_nodes=%d" % deer_seen)
         if not _save_shot(ANIMALS_PATH):
                 return
-        # Aves: el recycle del pool las re-centra sobre el jugador y al acercarse
-        # a una (< 9 m) huye con sonido (BIRDS_FLEE).
+        # Aves: el pool se acerca al jugador y la huida reproduce el clip Fly real.
         for frame in range(8):
                 await physics_frame
         var target_bird := world.find_child("Bird0", true, false) as Node3D
@@ -318,8 +334,19 @@ func _capture_main_scene() -> void:
                 var to_bird := (target_bird.global_position - player.global_position).normalized()
                 player.set("camera_yaw", atan2(-to_bird.x, -to_bird.z))
                 player.set("camera_pitch", clampf(asin(clampf(to_bird.y, -0.8, 0.8)), -0.4, 0.8))
-                for frame in range(6):
+                for frame in range(8):
                         await physics_frame
+                var bird_anim := _find_animation_player(target_bird)
+                print("BIRD_VISUAL animation=%s position=%.2f,%.2f,%.2f" % [
+                        bird_anim.current_animation if bird_anim != null else "<missing>",
+                        target_bird.global_position.x, target_bird.global_position.y, target_bird.global_position.z])
+                if diagnostic_wildlife != null:
+                        diagnostic_wildlife.make_current()
+                        diagnostic_wildlife.look_at_from_position(
+                                target_bird.global_position + Vector3(0.0, 3.0, 6.0),
+                                target_bird.global_position, Vector3.UP)
+                        for frame in range(3):
+                                await process_frame
         var birds_seen := _count_group_nodes(world, "Bird")
         print("BIRDS_CAPTURE visible_nodes=%d" % birds_seen)
         if not _save_shot(BIRDS_PATH):
@@ -338,6 +365,15 @@ func _count_group_nodes(world: Node, prefix: String) -> int:
                 for child in current.get_children():
                         stack.append(child)
         return count
+
+func _find_animation_player(node: Node) -> AnimationPlayer:
+        if node is AnimationPlayer:
+                return node
+        for child in node.get_children():
+                var found := _find_animation_player(child)
+                if found != null:
+                        return found
+        return null
 
 func _find_skeleton(node: Node) -> Skeleton3D:
         if node is Skeleton3D:
