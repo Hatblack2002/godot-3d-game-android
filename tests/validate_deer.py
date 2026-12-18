@@ -27,6 +27,14 @@ for distance, ground in spawns[:3]:
 
 if not re.search(r"DEER_BEHAVIOR_SETUP alert=22m flee=8m herd_panic=24m graze=Eating rest=Idle_Headlow idle_variant=Idle_2 locomotion=Walk\|Gallop", log):
     raise SystemExit("DEER_HARD_GATE_FAIL: behavior state machine not initialized")
+for label, pattern in (
+    ("walking clip plays", r"DEER_ANIMATION name=Deer0 clip=Walk"),
+    ("grazing clip plays", r"DEER_ANIMATION name=Deer1 clip=Eating"),
+    ("resting clip plays", r"DEER_ANIMATION name=Deer2 clip=Idle_Headlow"),
+):
+    if not re.search(pattern, log):
+        raise SystemExit("DEER_HARD_GATE_FAIL: " + label)
+
 if not re.search(r"DEER_VISUAL animation=Gallop\b", log):
     raise SystemExit("DEER_HARD_GATE_FAIL: gallop was not captured")
 capture = re.search(r"DEER_CAPTURE visible_nodes=(\d+)", log)
