@@ -1,23 +1,17 @@
-# ORDEN 0.7 punto 10 — animales terrestres (ciervo CC0 Quaternius, 13 clips).
-#
-# Comportamiento simple y barato:
-# - Pool de POOL_SIZE ciervos activos (<= MAX_PER_ZONE por zona de 120 m).
-# - Estados: PASTAR (Eating), DEAMBULAR (Walk hacia un punto cercano),
-#   HUIR (Gallop alejándose) cuando el jugador entra en 8 m, IDLE (Idle).
-# - Los ciervos lejos del jugador (> 140 m) se recolocan cerca (pooling, sin
-#   instanciar nada en caliente). Animaciones por AnimationPlayer del GLB.
+# ORDEN 0.7 punto 10 — ciervos CC0 Quaternius, rig y clips originales.
+# El gestor controla el desplazamiento del animal; AnimationPlayer articula el rig.
 extends Node
 
 const DEER_SCENE := "res://assets/animals/deer.glb"
 const POOL_SIZE := 3
-const MAX_PER_ZONE := 2          # entidades activas por zona de ZONE_SIZE
+const MAX_PER_ZONE := 2
 const ZONE_SIZE := 120.0
 const FLEE_RADIUS := 8.0
 const RECYCLE_RADIUS := 140.0
 const SPEED_WALK := 1.5
 const SPEED_GALLOP := 7.0
 
-var _deer: Array = []   # {node, anim, state, target, zone}
+var _deer: Array = []
 
 
 func _ready() -> void:
@@ -29,10 +23,16 @@ func _ready() -> void:
                 var deer := packed.instantiate() as Node3D
                 deer.name = "Deer%d" % index
                 add_child(deer)
-                var entry := {"node": deer, "anim": "", "state": "idle",
+                var anim := _find_anim_player(deer)
+                if anim == null:
+                        push_error("Ciervo sin AnimationPlayer")
+                else:
+                        print("DEER_RIG name=%s clips=%s" % [deer.name, ",".join(anim.get_animation_list())])
+                var entry := {"node": deer, "anim_player": anim, "anim": "", "state": "idle",
                               "target": Vector3.ZERO, "zone": -1, "timer": 0.0}
                 _deer.append(entry)
-        print("ANIMALS_SETUP pool=%d max_per_zone=%d zone=%.0f asset=deer_cc0" % [
+                _play(entry, "Idle")
+        print("ANIMALS_SETUP pool=%d max_per_zone=%d zone=%.0f asset=deer_cc0_rigged" % [
                         POOL_SIZE, MAX_PER_ZONE, ZONE_SIZE])
 
 
@@ -44,26 +44,27 @@ func _physics_process(delta: float) -> void:
         for entry in _deer:
                 var deer := entry["node"] as Node3D
                 var distance := deer.global_position.distance_to(player.global_position)
-                # Pooling: recoloca los ciervos lejanos cerca del jugador.
                 if distance > RECYCLE_RADIUS:
                         _respawn_near(entry, player, world)
                         continue
                 var state: String = entry["state"]
                 if distance < FLEE_RADIUS and state != "flee":
                         entry["state"] = "flee"
-                        var away := (deer.global_position - player.global_position)
+                        var away := deer.global_position - player.global_position
                         away.y = 0.0
-                        away = away.normalized()
-                        entry["target"] = deer.global_position + away * 40.0
+                        if away.length_squared() < 0.001:
+                                away = Vector3.FORWARD
+                        entry["target"] = deer.global_position + away.normalized() * 40.0
+                        entry["timer"] = 0.0
                         _play(entry, "Gallop")
                         print("DEER_STATE flee pos=%.1f,%.1f dist=%.1f" % [
                                         deer.global_position.x, deer.global_position.z, distance])
+                        state = "flee"
                 match state:
                         "idle":
                                 entry["timer"] -= delta
                                 if entry["timer"] <= 0.0:
-                                        var roll := randf()
-                                        if roll < 0.45:
+                                        if randf() < 0.45:
                                                 entry["state"] = "graze"
                                                 _play(entry, "Eating")
                                                 entry["timer"] = randf_range(3.0, 6.0)
@@ -87,9 +88,8 @@ func _physics_process(delta: float) -> void:
                                         entry["timer"] = randf_range(2.0, 5.0)
                         "flee":
                                 _move_towards(entry, SPEED_GALLOP, delta, world)
-                                entry["timer"] -= delta
-                                if deer.global_position.distance_to(entry["target"]) < 2.0 \
-                                                or entry["timer"] <= 0.0:
+                                entry["timer"] += delta
+                                if deer.global_position.distance_to(entry["target"]) < 2.0 or entry["timer"] >= 5.5:
                                         entry["state"] = "idle"
                                         _play(entry, "Idle")
                                         entry["timer"] = randf_range(2.0, 4.0)
@@ -103,19 +103,40 @@ func _move_towards(entry: Dictionary, speed: float, delta: float, world: Node) -
         if flat.length() < 0.1:
                 return
         var direction := flat.normalized()
-        deer.rotation.y = atan2(direction.x, direction.z)
-        var next := deer.global_position + direction * speed * delta
+        deer.rotation.y = lerp_angle(deer.rotation.y, atan2(direction.x, direction.z), clampf(delta * 7.0, 0.0, 1.0))
+        var next := deer.global_position.move_toward(Vector3(target.x, deer.global_position.y, target.z), speed * delta)
         if world != null and world.has_method("height_at"):
                 next.y = float(world.call("height_at", next.x, next.z))
         deer.global_position = next
+        var anim := entry["anim_player"] as AnimationPlayer
+        if anim != null and anim.current_animation != "":
+                # Sincroniza la cadencia del ciclo con la velocidad de locomoción.
+                var base_speed := SPEED_GALLOP if speed >= SPEED_GALLOP else SPEED_WALK
+                anim.speed_scale = clampf(speed / base_speed, 0.75, 1.25)
 
 
-func _play(entry: Dictionary, anim_name: String) -> void:
-        var deer := entry["node"] as Node3D
-        var anim_player := _find_anim_player(deer)
-        if anim_player != null and anim_player.has_animation(anim_name):
-                anim_player.play(anim_name)
-                entry["anim"] = anim_name
+func _play(entry: Dictionary, requested: String) -> void:
+        var anim := entry["anim_player"] as AnimationPlayer
+        if anim == null:
+                return
+        var selected := ""
+        for candidate in anim.get_animation_list():
+                if String(candidate).to_lower() == requested.to_lower():
+                        selected = candidate
+                        break
+        if selected != "":
+                if anim.current_animation != selected:
+                        anim.play(selected, 0.12)
+                anim.speed_scale = 1.0
+                entry["anim"] = selected
+                if not bool(entry.get("logged_" + selected, false)):
+                        entry["logged_" + selected] = true
+                        print("DEER_ANIMATION name=%s clip=%s length=%.3f" % [
+                                        (entry["node"] as Node).name, selected,
+                                        anim.get_animation(selected).length])
+        else:
+                push_warning("Clip de ciervo no encontrado: %s; disponibles=%s" % [
+                                requested, ",".join(anim.get_animation_list())])
 
 
 func _find_anim_player(node: Node) -> AnimationPlayer:
@@ -129,7 +150,6 @@ func _find_anim_player(node: Node) -> AnimationPlayer:
 
 
 func _respawn_near(entry: Dictionary, player: Node3D, world: Node) -> void:
-        # Recolocación en el anillo 25-60 m, sobre pasto, con límite por zona.
         var zones_used := {}
         for other in _deer:
                 if other == entry:
