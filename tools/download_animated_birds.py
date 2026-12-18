@@ -9,7 +9,7 @@ BIRDS = {
     "crow.glb": "https://vinish-models.pages.dev/birds/crow.glb",
     "house_sparrow.glb": "https://vinish-models.pages.dev/birds/house-sparrow.glb",
 }
-REQUIRED = {"Idle", "Fly", "Glide", "Walk", "Peck", "Call"}
+REQUIRED = {"Idle", "Fly", "Glide", "Peck", "Call"}
 
 def download(url: str) -> bytes:
     last = None
@@ -39,8 +39,8 @@ def inspect(data: bytes) -> dict:
     gltf = json.loads(data[20:20 + chunk_len].decode("utf-8"))
     names = [a.get("name", "") for a in gltf.get("animations", [])]
     missing = REQUIRED - set(names)
-    if missing:
-        raise ValueError(f"clips ausentes {sorted(missing)}; encontrados={names}")
+    if missing or not ({"Walk", "Hop"} & set(names)):
+        raise ValueError(f"clips ausentes {sorted(missing)} o locomoción Walk/Hop; encontrados={names}")
     bones = len(gltf.get("skins", [{}])[0].get("joints", [])) if gltf.get("skins") else 0
     if bones < 20:
         raise ValueError(f"ave sin rig articulado suficiente: {bones} huesos")
