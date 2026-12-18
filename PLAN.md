@@ -575,6 +575,20 @@ Esta sección es una especificación de producto para el siguiente agente. Todo 
 - La chatarra metálica necesaria para reparar el todoterreno debe tener una fuente obtenible y una economía equilibrada.
 - No asumir recetas, cantidades ni estaciones finales: proponerlas al propietario para discusión antes de implementarlas.
 
+
+
+### 11.8 Alcance de la DEMO frente al juego completo
+- El producto final está pensado como un **juego en línea**, pero el propietario todavía no dispone de servidor. La demo debe poder jugarse sin depender de un servidor todavía inexistente; no fingir multijugador ni crear servicios/backend de red como si estuvieran disponibles.
+- El multijugador, sincronización, cuentas, persistencia online, servidores y sistemas que dependan de ellos quedan **FUERA DEL ALCANCE DE LA DEMO** y se planifican para una fase posterior, cuando se decida la infraestructura.
+- La demo no debe intentar incluir todas las mecánicas imaginadas para el juego final. Su objetivo es ser una experiencia pequeña, estable y divertida que permita explorar el mundo y probar un ciclo jugable claro.
+- Prioridad de la demo: corregir controles táctiles y HUD; hacer que el personaje y el mundo respondan bien; mantener fauna y ambiente que hagan que el mundo se sienta vivo; elegir junto al propietario solo unas pocas actividades/mecánicas que formen un ciclo divertido.
+- Armas completas, NPCs hostiles, todoterreno con daños/reparación, minería metálica avanzada y fabricación extensa se consideran **POST-DEMO por defecto**, salvo que el propietario elija explícitamente una versión pequeña de alguna de ellas para hacer más divertida la demo.
+- El propietario confirma que existe la idea de un **pico metálico** y que la roca/mineral metálico requerirá ese pico. Esta regla queda registrada como intención de diseño, pero la minería y su progresión no se implementan automáticamente en la demo.
+- Las herramientas iniciales (pico de piedra y hacha de piedra) y el acceso al módulo de construcción siguen siendo objetivos de diseño; se decidirá con el propietario cuáles entran en la demo y en qué versión mínima.
+- El menú de construcción visual puede diseñarse ahora, pero el alcance inicial debe ser pequeño: pocas piezas útiles y combinables. La lista de piezas, recetas, cantidades y progresión se discuten y aprueban con el propietario antes de implementarse.
+- No ampliar el alcance de la demo por iniciativa propia. Antes de iniciar cada sistema nuevo, explicar brevemente qué experiencia aporta, cuál es su coste/impacto y qué alternativa más sencilla existe; esperar la decisión del propietario cuando afecte a diseño o progresión.
+- Criterio de demo: **divertida y coherente antes que grande en número de funciones**. Preferir pocas mecánicas completas, conectadas y probadas a muchas funciones a medio hacer.
+
 ### 11.7 Reglas de continuidad para cualquier agente
 - Leer PLAN.md completo antes de modificar sistemas relacionados y revisar el estado real del código, assets, commits, Actions y pruebas.
 - Mantener esta sección como fuente de requisitos del propietario. Si una decisión cambia, actualizar el plan con la nueva decisión y su fecha; no borrar requisitos sin autorización.
