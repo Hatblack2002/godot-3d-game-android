@@ -16,10 +16,14 @@ for label, pattern in (
     ("ciervo capturado", r"DEER_VISUAL animation=(?:Gallop|Run)"),
     ("ave con rig", r"BIRD_RIG name=Bird0 clips=.*Fly"),
     ("ave en vuelo", r"BIRD_VISUAL animation=(?:Fly|Glide)"),
+    ("vuelo de largo alcance", r"BIRDS_LONG_FLIGHT name=Bird0 distance=(?:[7-9][0-9]|1[0-9][0-9]|2[0-1][0-9])\."),
+    ("ave aterrizada", r"BIRDS_PERCH name=Bird0"),
+    ("ave picoteando", r"BIRDS_PECK name=Bird0 clip=Peck"),
+    ("ave que huye del jugador", r"BIRDS_FLEE name=Bird0 distance=.*target_distance="),
 ):
     if not re.search(pattern, log):
         errors.append("Falta evidencia: " + label)
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
-print("WILDLIFE_ANIMATION_PASS deer=rigged_gallop bird=rigged_flight captures=closeup")
+print("WILDLIFE_ANIMATION_PASS deer=rigged_gallop bird=long_flight+perch+peck+player_flee captures=closeup")
