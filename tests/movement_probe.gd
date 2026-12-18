@@ -56,7 +56,8 @@ func _run() -> void:
     up.pressed = false
     up.position = drag.position
     controls.call("_handle_touch", up)
-    var released := (player.get("input_dir") as Vector2).length() < 0.01
+    var released_input: Vector2 = player.get("input_dir")
+    var released := released_input.length() < 0.01
     for frame in range(10):
         await physics_frame
 
