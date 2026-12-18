@@ -284,7 +284,7 @@ func _ground_height(world: Node, x: float, z: float) -> float:
 func _set_idle(entry: Dictionary, duration: float) -> void:
         entry["state"] = "idle"
         entry["timer"] = duration
-        _play(entry, "Idle")
+        _play(entry, "Idle_2" if randf() < 0.25 else "Idle")
 
 
 func _play(entry: Dictionary, requested: String) -> void:
