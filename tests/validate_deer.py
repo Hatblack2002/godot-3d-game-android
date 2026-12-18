@@ -18,10 +18,16 @@ missing = sorted(required - clips)
 if missing:
     raise SystemExit("DEER_HARD_GATE_FAIL: missing original clips: " + ", ".join(missing))
 
-spawns = re.findall(r"DEER_SPAWN name=Deer[012] distance=([0-9]+\.[0-9]+) ground=([-0-9]+\.[0-9]+)", log)
+spawns = re.findall(r"DEER_SPAWN name=Deer[012] distance=([0-9]+\.[0-9]+) ground=([-0-9]+\.[0-9]+) zone=(-?\d+)", log)
 if len(spawns) < 3:
     raise SystemExit(f"DEER_HARD_GATE_FAIL: only {len(spawns)} valid deer spawn records")
-for distance, ground in spawns[:3]:
+zone_counts = {}
+for distance, ground, zone in spawns[:3]:
+    if not 20.0 <= float(distance) <= 55.0 or float(ground) <= 1.5:
+        raise SystemExit(f"DEER_HARD_GATE_FAIL: unsafe spawn distance={distance} ground={ground}")
+    zone_counts[zone] = zone_counts.get(zone, 0) + 1
+if any(count > 2 for count in zone_counts.values()):
+    raise SystemExit("DEER_HARD_GATE_FAIL: more than two deer in one 120m zone")
     if not 20.0 <= float(distance) <= 55.0 or float(ground) <= 1.5:
         raise SystemExit(f"DEER_HARD_GATE_FAIL: unsafe spawn distance={distance} ground={ground}")
 
