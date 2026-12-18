@@ -32,6 +32,10 @@ func _ready() -> void:
                 var deer := packed.instantiate() as Node3D
                 deer.name = "Deer%d" % index
                 add_child(deer)
+                var player := get_tree().get_first_node_in_group("player") as Node3D
+                var world := get_tree().get_first_node_in_group("world")
+                deer.global_position = _sample_initial_position(player, world)
+                deer.rotation.y = randf() * TAU
                 var anim := _find_anim_player(deer)
                 if anim == null:
                         push_error("Ciervo sin AnimationPlayer")
@@ -105,6 +109,31 @@ func _physics_process(delta: float) -> void:
                                                 _set_flee_target(entry, player)
                                         else:
                                                 _set_idle(entry, randf_range(2.0, 4.0))
+
+
+func _sample_initial_position(player: Node3D, world: Node) -> Vector3:
+        var origin := player.global_position if player != null else Vector3.ZERO
+        for attempt in range(32):
+                var angle := randf() * TAU
+                var radius := randf_range(24.0, 52.0)
+                var x := clampf(origin.x + cos(angle) * radius, -ISLAND_LIMIT, ISLAND_LIMIT)
+                var z := clampf(origin.z + sin(angle) * radius, -ISLAND_LIMIT, ISLAND_LIMIT)
+                var ground := _ground_height(world, x, z)
+                if ground < 1.5:
+                        continue
+                var candidate := Vector3(x, ground, z)
+                var separated := true
+                for other in _deer:
+                        if candidate.distance_to((other["node"] as Node3D).global_position) < 14.0:
+                                separated = false
+                                break
+                if separated:
+                        print("DEER_SPAWN name=Deer%d distance=%.1f ground=%.2f" % [
+                                        _deer.size(), candidate.distance_to(origin), ground])
+                        return candidate
+        var fallback_x := clampf(origin.x + 32.0, -ISLAND_LIMIT, ISLAND_LIMIT)
+        var fallback_z := clampf(origin.z + 24.0, -ISLAND_LIMIT, ISLAND_LIMIT)
+        return Vector3(fallback_x, _ground_height(world, fallback_x, fallback_z), fallback_z)
 
 
 func _choose_idle_activity(entry: Dictionary, world: Node) -> void:
