@@ -201,7 +201,7 @@ func _update_perch(entry: Dictionary, delta: float) -> void:
         entry["peck_timer"] = float(entry["peck_timer"]) - delta
         var anim := entry["anim"] as AnimationPlayer
         if bool(entry["pecking"]):
-                if anim == null or not anim.is_playing() or anim.current_animation != _find_clip(anim, "Peck"):
+                if float(entry["peck_timer"]) <= 0.0 or anim == null or not anim.is_playing() or anim.current_animation != _find_clip(anim, "Peck"):
                         entry["pecking"] = false
                         entry["peck_timer"] = randf_range(1.0, 2.5)
                         _play(entry, "Idle")
