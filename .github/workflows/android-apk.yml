@@ -85,7 +85,6 @@ jobs:
           ./Godot_v4.8-stable_linux.x86_64 --headless --editor --path "$GITHUB_WORKSPACE" --quit
 
       - name: Validate assets, geometry, scale, movement and collision (headless)
-        continue-on-error: true
         shell: bash
         run: |
           set -o pipefail
@@ -112,7 +111,6 @@ jobs:
           fi
 
       - name: Capture main scene with xvfb and software rendering
-        continue-on-error: true
         shell: bash
         run: |
           mkdir -p artifacts
@@ -272,3 +270,4 @@ jobs:
           echo "- Run: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" >> $GITHUB_STEP_SUMMARY
           echo "- Artifacts: screenshots-build-${{ github.run_number }}, apk-build-${{ github.run_number }}, project-build-report-${{ github.run_number }}" >> $GITHUB_STEP_SUMMARY
           echo "- Instalación: descargar apk-build-${{ github.run_number }} e instalar el .apk en el teléfono (Fase 2 solo se cierra con confirmación en el teléfono)." >> $GITHUB_STEP_SUMMARY
+

@@ -17,7 +17,6 @@ checks = (
      r"DEER_RIG name=Deer0 clips=(?=.*Idle)(?=.*Idle_2)(?=.*Idle_Headlow)(?=.*Eating)(?=.*Walk)(?=.*Gallop).*"),
     ("sistema de alerta y respuesta de manada",
      r"DEER_BEHAVIOR_SETUP alert=22m flee=8m herd_panic=24m graze=Eating rest=Idle_Headlow idle_variant=Idle_2 locomotion=Walk\|Gallop"),
-     r"DEER_BEHAVIOR_SETUP alert=22m flee=8m herd_panic=24m graze=Eating rest=Idle_Headlow idle_variant=Idle_2 locomotion=Walk\|Gallop"),
     ("ciervo capturado", r"DEER_VISUAL animation=(?:Gallop|Run)"),
     ("ave con rig", r"BIRD_RIG name=Bird0 clips=.*Fly"),
     ("ave en vuelo", r"BIRD_VISUAL animation=(?:Fly|Glide)"),
@@ -32,5 +31,4 @@ for label, pattern in checks:
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
-print("WILDLIFE_ANIMATION_PASS deer=idle+graze+walk+gallop+alert+herd_flee bird=long_flight+perch+peck+player_flee captures=closeup")
 print("WILDLIFE_ANIMATION_PASS deer=idle_variants+graze+walk+rest+gallop+alert+herd_flee bird=long_flight+perch+peck+player_flee captures=closeup")
