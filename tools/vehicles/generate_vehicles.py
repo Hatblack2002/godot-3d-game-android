@@ -1,3 +1,5 @@
+import sys
+sys.path.append('/usr/lib/python3/dist-packages')
 import bpy, math, json, os
 from mathutils import Vector
 OUT=os.environ.get("VEHICLE_OUT","build/vehicles"); os.makedirs(OUT,exist_ok=True)
