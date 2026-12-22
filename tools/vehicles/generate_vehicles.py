@@ -76,7 +76,7 @@ wheels("EMBER_BUGGY",cx,1.78,3.35,.49,.67)
 for x in (-.55,.55):cube("EMBER_front_guard",(cx+x,-1.60,1.20),(.12,.16,.55),"metal",.035)
 cube("Studio_floor",(0,0,-.10),(24,12,.15),"trim",.01)
 def aim(o,p):o.rotation_euler=(Vector(p)-o.location).to_track_quat("-Z","Y").to_euler()
-bpy.ops.object.camera_add(location=(0,-20,13));cam=bpy.context.object;aim(cam,(0,0,1.2));cam.data.lens=48;bpy.context.scene.camera=cam
+bpy.ops.object.camera_add(location=(0,-25,16));cam=bpy.context.object;aim(cam,(0,0,1.2));cam.data.lens=38;bpy.context.scene.camera=cam
 for loc,power,size in [((-7,-8,12),2600,8),((8,-2,10),1900,7),((0,7,9),2300,6)]:
  bpy.ops.object.light_add(type="AREA",location=loc);l=bpy.context.object;l.data.energy=power;l.data.shape="DISK";l.data.size=size;aim(l,(0,0,1))
 s=bpy.context.scene;s.render.engine="BLENDER_EEVEE_NEXT";s.eevee.taa_render_samples=48;s.render.resolution_x=1920;s.render.resolution_y=1080;s.render.resolution_percentage=70;s.view_settings.view_transform="AgX";s.render.image_settings.file_format="PNG";s.render.filepath=os.path.join(OUT,"vehicles_contact_sheet.png")
