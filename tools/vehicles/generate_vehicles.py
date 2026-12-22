@@ -22,12 +22,12 @@ for n,p in PALETTE.items():
 def cube(n,loc,dim,mat,bev=.06):
  bpy.ops.mesh.primitive_cube_add(size=1,location=loc); o=bpy.context.object; o.name=n; o.dimensions=dim; bpy.ops.object.transform_apply(location=False,rotation=False,scale=True); o.data.materials.append(M[mat])
  if bev:
-  b=o.modifiers.new("Precision edge radii","BEVEL"); b.width=bev; b.segments=3; o.modifiers.new("Weighted corner normals","WEIGHTED_NORMAL")
+  b=o.modifiers.new("Precision edge radii","BEVEL"); b.width=bev; b.segments=3; 
  return o
 def cyl(n,loc,r,d,mat,verts=32):
  bpy.ops.mesh.primitive_cylinder_add(vertices=verts,radius=r,depth=d,location=loc); o=bpy.context.object; o.name=n; o.rotation_euler[1]=math.pi/2; o.data.materials.append(M[mat])
  for p in o.data.polygons:p.use_smooth=True
- b=o.modifiers.new("Wheel edge bevel","BEVEL"); b.width=.025; b.segments=2; o.modifiers.new("Wheel normals","WEIGHTED_NORMAL"); return o
+ b=o.modifiers.new("Wheel edge bevel","BEVEL"); b.width=.025; b.segments=2; ; return o
 def wheels(tag,cx,w,l,r,z):
  for x in (-w*.43,w*.43):
   for y in (-l*.31,l*.31):
