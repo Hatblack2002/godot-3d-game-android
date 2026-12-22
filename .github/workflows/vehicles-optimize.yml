@@ -1,0 +1,58 @@
+name: Vehicle Quality Tiers
+on:
+  workflow_run:
+    workflows: ["Blender Vehicle Design and QA"]
+    types: [completed]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  optimize-and-package:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --version
+      - name: Download approved source artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: vehicles-approved-source
+          path: build/vehicles
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - name: Recheck source approval
+        run: |
+          python3 - <<'PY'
+          import json
+          q=json.load(open("build/vehicles/qa_report.json"))
+          assert q["status"]=="PASS" and q["checks"]["material_colors_exact"] and q["checks"]["principled_pbr"],q
+          PY
+      - name: Export high and mid GLBs
+        env:
+          SOURCE_BLEND: build/vehicles/vehicles_source.blend
+          VEHICLE_OUT: build/optimized
+        run: blender --background --python tools/vehicles/optimize_vehicles.py
+      - name: Validate both GLB containers
+        run: |
+          test -s build/optimized/unbound_vehicles_HIGH.glb
+          test -s build/optimized/unbound_vehicles_MID.glb
+          python3 - <<'PY'
+          import struct,os
+          for p in ["build/optimized/unbound_vehicles_HIGH.glb","build/optimized/unbound_vehicles_MID.glb"]:
+            magic,version,size=struct.unpack("<4sII",open(p,"rb").read(12))
+            assert magic==b"glTF" and version==2 and size==os.path.getsize(p),p
+            print("VALID",p,size)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unbound-vehicles-HIGH-and-MID
+          path: build/optimized/*.glb
+          if-no-files-found: error
+          retention-days: 60
