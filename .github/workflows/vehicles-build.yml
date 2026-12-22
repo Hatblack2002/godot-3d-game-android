@@ -1,0 +1,47 @@
+name: Blender Vehicle Design and QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feature/blender-vehicle-pipeline]
+    paths: ["tools/vehicles/**", ".github/workflows/vehicles-build.yml", "docs/VEHICLE_PIPELINE.md"]
+permissions:
+  contents: read
+  actions: write
+jobs:
+  create-and-validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --version
+      - name: Generate five original vehicles
+        env:
+          VEHICLE_OUT: build/vehicles
+        run: blender --background --python tools/vehicles/generate_vehicles.py
+      - name: Validate colors, PBR and meshes
+        env:
+          VEHICLE_OUT: build/vehicles
+        run: blender --background build/vehicles/vehicles_source.blend --python tools/vehicles/validate_vehicles.py
+      - name: Assert outputs and QA gates
+        run: |
+          test -s build/vehicles/vehicles_source.blend
+          test -s build/vehicles/vehicles_source.glb
+          test -s build/vehicles/vehicles_contact_sheet.png
+          python3 - <<'PY'
+          import json
+          r=json.load(open("build/vehicles/qa_report.json"))
+          assert r["status"]=="PASS",r
+          assert r["checks"]["mesh_objects"]>=80,r
+          assert len(r["materials"])>=10,r
+          print("PASS: exact palette, PBR and geometry")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vehicles-approved-source
+          path: build/vehicles/
+          if-no-files-found: error
+          retention-days: 30
