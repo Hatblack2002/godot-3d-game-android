@@ -18,7 +18,7 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender libegl1 libgl1 python3-numpy
           blender --version
       - name: Download approved source artifact
         uses: actions/download-artifact@v4
