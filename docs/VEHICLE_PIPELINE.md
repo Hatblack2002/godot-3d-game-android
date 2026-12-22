@@ -29,3 +29,5 @@ The automated color gate checks exact shader input values in linear RGB, not scr
 
 
 Build compatibility: the runner currently installs Blender 4.0.x from Ubuntu 24.04 and uses its supported Eevee renderer.
+
+Runtime dependency note: Blender's headless render requires the EGL/OpenGL runtime libraries installed by vehicles-build.yml.
