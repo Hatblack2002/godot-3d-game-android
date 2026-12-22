@@ -79,7 +79,7 @@ def aim(o,p):o.rotation_euler=(Vector(p)-o.location).to_track_quat("-Z","Y").to_
 bpy.ops.object.camera_add(location=(0,-25,16));cam=bpy.context.object;aim(cam,(0,0,1.2));cam.data.lens=38;bpy.context.scene.camera=cam
 for loc,power,size in [((-7,-8,12),2600,8),((8,-2,10),1900,7),((0,7,9),2300,6)]:
  bpy.ops.object.light_add(type="AREA",location=loc);l=bpy.context.object;l.data.energy=power;l.data.shape="DISK";l.data.size=size;aim(l,(0,0,1))
-s=bpy.context.scene;s.render.engine="BLENDER_EEVEE_NEXT";s.eevee.taa_render_samples=48;s.render.resolution_x=1920;s.render.resolution_y=1080;s.render.resolution_percentage=70;s.view_settings.view_transform="AgX";s.render.image_settings.file_format="PNG";s.render.filepath=os.path.join(OUT,"vehicles_contact_sheet.png")
+s=bpy.context.scene;s.render.engine="BLENDER_EEVEE";s.eevee.taa_render_samples=48;s.render.resolution_x=1920;s.render.resolution_y=1080;s.render.resolution_percentage=70;s.view_settings.view_transform="AgX";s.render.image_settings.file_format="PNG";s.render.filepath=os.path.join(OUT,"vehicles_contact_sheet.png")
 bpy.ops.render.render(write_still=True)
 objs=[o for o in s.objects if o.type=="MESH" and o.name!="Studio_floor"];bpy.ops.object.select_all(action="DESELECT")
 for o in objs:o.select_set(True)
