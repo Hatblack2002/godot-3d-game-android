@@ -26,3 +26,6 @@
 - Validate both GLB containers before artifact upload.
 
 The automated color gate checks exact shader input values in linear RGB, not screenshot pixels. Perceived color also depends on lighting, exposure, color management and display calibration; the contact sheet is included for human visual review. The MID tier preserves paint and shader parameters, but reduced geometry can cause minor silhouette differences.
+
+
+Build compatibility: the runner currently installs Blender 4.0.x from Ubuntu 24.04 and uses its supported Eevee renderer.
