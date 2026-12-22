@@ -1,3 +1,5 @@
+import sys
+sys.path.append('/usr/lib/python3/dist-packages')
 import bpy,os
 src=os.environ.get("SOURCE_BLEND","build/vehicles/vehicles_source.blend");out=os.environ.get("VEHICLE_OUT","build/optimized");os.makedirs(out,exist_ok=True)
 def export(path,mid=False):
