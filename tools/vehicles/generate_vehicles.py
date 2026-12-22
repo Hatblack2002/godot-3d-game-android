@@ -25,23 +25,23 @@ def cube(n,loc,dim,mat,bev=.06):
   b=o.modifiers.new("Precision edge radii","BEVEL"); b.width=bev; b.segments=3; o.modifiers.new("Weighted corner normals","WEIGHTED_NORMAL")
  return o
 def cyl(n,loc,r,d,mat,verts=32):
- bpy.ops.mesh.primitive_cylinder_add(vertices=verts,radius=r,depth=d,location=loc); o=bpy.context.object; o.name=n; o.rotation_euler[0]=math.pi/2; o.data.materials.append(M[mat])
+ bpy.ops.mesh.primitive_cylinder_add(vertices=verts,radius=r,depth=d,location=loc); o=bpy.context.object; o.name=n; o.rotation_euler[1]=math.pi/2; o.data.materials.append(M[mat])
  for p in o.data.polygons:p.use_smooth=True
  b=o.modifiers.new("Wheel edge bevel","BEVEL"); b.width=.025; b.segments=2; o.modifiers.new("Wheel normals","WEIGHTED_NORMAL"); return o
-def wheels(tag,w,l,r,z):
+def wheels(tag,cx,w,l,r,z):
  for x in (-w*.43,w*.43):
   for y in (-l*.31,l*.31):
-   cyl(tag+"_tire",(x,y,z),r,.30,"rubber",40); cyl(tag+"_rim",(x,y,z),r*.61,.315,"metal")
-   cyl(tag+"_hub",(x,y,z),r*.22,.33,"trim",24)
+   cyl(tag+"_tire",(cx+x,y,z),r,.30,"rubber",40); cyl(tag+"_rim",(cx+x,y,z),r*.61,.315,"metal")
+   cyl(tag+"_hub",(cx+x,y,z),r*.22,.33,"trim",24)
    for a in range(5):
-    q=a*math.tau/5; cyl(tag+"_lug",(x+math.cos(q)*r*.39,y,z+math.sin(q)*r*.39),r*.045,.34,"light",8)
+    q=a*math.tau/5; cyl(tag+"_lug",(cx+x+math.cos(q)*r*.39,y,z+math.sin(q)*r*.39),r*.045,.34,"light",8)
 def glass(n,loc,dim):return cube(n,loc,dim,"glass",.035)
 def base(tag,cx,w,l,h,paint,z):
  cube(tag+"_chassis",(cx,0,z),(w*.94,l*.94,h*.22),"trim",.08); cube(tag+"_body",(cx,0,z+h*.20),(w,l,h*.42),paint,.12)
  cube(tag+"_front_bumper",(cx,-l*.49,z+h*.08),(w*1.04,.16,h*.15),"metal",.035); cube(tag+"_rear_bumper",(cx,l*.49,z+h*.08),(w*1.02,.14,h*.13),"trim",.03)
  cube(tag+"_grille",(cx,-l*.505,z+h*.22),(w*.34,.035,h*.15),"trim",.015)
  for x in (-w*.34,w*.34):cube(tag+"_headlamp",(cx+x,-l*.512,z+h*.30),(w*.17,.045,h*.10),"light",.02)
- wheels(tag,w,l,.34 if h<1.5 else .48,z-h*.04)
+ wheels(tag,cx,w,l,.34 if h<1.5 else .48,z-h*.04)
 def cabin(tag,cx,w,l,z,front,roof,paint):
  clen=l*.48; cube(tag+"_roof",(cx,front+clen*.44,roof),(w*.78,clen*.88,.13),paint,.07)
  glass(tag+"_windshield",(cx,front,(z+roof)/2),(w*.73,.045,roof-z)); glass(tag+"_rear_glass",(cx,front+clen*.83,(z+roof)/2),(w*.69,.04,roof-z))
@@ -72,7 +72,7 @@ for x in (-.65,.65):
  for y in (-.82,.85):cube("EMBER_roll_cage",(cx+x,y,1.72),(.075,.075,1.45),"metal",.025)
 cube("EMBER_roof_bar",(cx,0,2.45),(1.42,1.45,.08),"trim",.03)
 for x in (-.43,.43):cube("EMBER_seat",(cx+x,.05,1.40),(.48,.56,.65),"seat",.08)
-wheels("EMBER_BUGGY",1.78,3.35,.49,.67)
+wheels("EMBER_BUGGY",cx,1.78,3.35,.49,.67)
 for x in (-.55,.55):cube("EMBER_front_guard",(cx+x,-1.60,1.20),(.12,.16,.55),"metal",.035)
 cube("Studio_floor",(0,0,-.10),(24,12,.15),"trim",.01)
 def aim(o,p):o.rotation_euler=(Vector(p)-o.location).to_track_quat("-Z","Y").to_euler()
