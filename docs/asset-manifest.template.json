@@ -1,0 +1,20 @@
+{
+  "asset_id": "replace-with-unique-id",
+  "display_name": "Replace with asset name",
+  "asset_type": "vehicle",
+  "status": "source_pending",
+  "source": {
+    "kind": "original_or_user_provided",
+    "url": "",
+    "author": "",
+    "license": "",
+    "license_url": ""
+  },
+  "files": {
+    "source_blend": "",
+    "export_glb": ""
+  },
+  "materials": [],
+  "texture_resolution_target": "1024",
+  "notes": "Do not mark complete until the GLB has passed CI and visual review."
+}
