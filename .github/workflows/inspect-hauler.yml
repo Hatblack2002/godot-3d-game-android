@@ -1,42 +1,35 @@
-name: Inspect and prepare White Cargo Hauler
+name: Build White Cargo Hauler PBR Asset
 
 on:
   workflow_dispatch:
   push:
     paths:
       - ".github/workflows/inspect-hauler.yml"
-      - "tools/blender/inspect_glb.py"
+      - "tools/automate_hauler.py"
 
 permissions:
   contents: read
 
 jobs:
-  inspect:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blender, NumPy and downloader
+      - name: Install runtime dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y blender python3-numpy
           python -m pip install --user gdown
-          blender --background --python-expr "import numpy; print('BLENDER_NUMPY_OK', numpy.__version__)" --python-exit-code 1
-      - name: Download original GLB from Google Drive
+      - name: Run complete asset pipeline
         run: |
-          mkdir -p input build
-          python -m gdown "https://drive.google.com/uc?id=1SNkk4GAEZAIDXHAO-CGCUqMpF9vxSJmm" -O input/White_Cargo_Hauler_original.glb
-          test -s input/White_Cargo_Hauler_original.glb
-          file input/White_Cargo_Hauler_original.glb
-          stat -c "SOURCE_BYTES=%s" input/White_Cargo_Hauler_original.glb
-      - name: Inspect original geometry in Blender
-        run: |
-          blender --background --python-exit-code 1 --python tools/blender/inspect_glb.py -- input/White_Cargo_Hauler_original.glb
-          test -s build/source-model-inspection.json
-      - name: Upload source and inspection report
+          python tools/automate_hauler.py
+      - name: Upload finished asset, preview and report
         uses: actions/upload-artifact@v4
         with:
-          name: white-cargo-hauler-source-inspection
+          name: white-cargo-hauler-pbr-release
           path: |
-            input/White_Cargo_Hauler_original.glb
-            build/source-model-inspection.json
-          retention-days: 7
+            output/White_Cargo_Hauler_PBR.glb
+            output/hauler-preview.png
+            output/pipeline-report.json
+          if-no-files-found: error
+          retention-days: 14
