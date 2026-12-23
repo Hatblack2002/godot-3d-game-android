@@ -19,28 +19,44 @@ permissions:
   contents: read
 
 jobs:
-  validate-glb:
-    name: Validate GLB files
+  audit:
+    name: Blender GLB PBR audit
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Install Blender
         run: |
           sudo apt-get update
           sudo apt-get install -y blender
-
-      - name: Validate changed and tracked GLB assets
+      - name: Audit GLB assets
         shell: bash
         run: |
           shopt -s globstar nullglob
           files=(assets/**/*.glb)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "No GLB assets yet; scaffold check passed."
+          mkdir -p build/audits
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No production GLB files yet. Repository scaffold check passed."
+            printf '{"status":"waiting_for_first_asset","models":[]}' > build/audits/summary.json
             exit 0
           fi
+          failed=0
           for file in "${files[@]}"; do
-            echo "Validating: $file"
-            blender --background --python tools/blender/validate_glb.py -- "$file"
+            name="$(basename "$file" .glb)"
+            echo "Auditing: $file"
+            if blender --background --python tools/blender/audit_glb.py -- --model "$file" --report "build/audits/$name.json"; then
+              echo "PASS: $file"
+            else
+              echo "FAIL: $file"
+              failed=1
+            fi
           done
+          exit "$failed"
+      - name: Upload audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: set-texture-audit-reports
+          path: build/audits/
+          if-no-files-found: warn
+          retention-days: 30
