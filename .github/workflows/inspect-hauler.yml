@@ -15,11 +15,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blender and downloader
+      - name: Install Blender, NumPy and downloader
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
           python -m pip install --user gdown
+          blender --background --python-expr "import numpy; print('BLENDER_NUMPY_OK', numpy.__version__)" --python-exit-code 1
       - name: Download original GLB from Google Drive
         run: |
           mkdir -p input build
@@ -29,7 +30,8 @@ jobs:
           stat -c "SOURCE_BYTES=%s" input/White_Cargo_Hauler_original.glb
       - name: Inspect original geometry in Blender
         run: |
-          blender --background --python tools/blender/inspect_glb.py -- input/White_Cargo_Hauler_original.glb
+          blender --background --python-exit-code 1 --python tools/blender/inspect_glb.py -- input/White_Cargo_Hauler_original.glb
+          test -s build/source-model-inspection.json
       - name: Upload source and inspection report
         uses: actions/upload-artifact@v4
         with:
