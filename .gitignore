@@ -1,0 +1,15 @@
+# Blender
+*.blend1
+*.blend2
+.blender/
+
+# Temporary exports and caches
+*.tmp
+*.bak
+.cache/
+__pycache__/
+*.py[cod]
+
+# OS
+.DS_Store
+Thumbs.db

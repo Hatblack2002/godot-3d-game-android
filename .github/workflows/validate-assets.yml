@@ -1,0 +1,46 @@
+name: Validate 3D assets
+
+on:
+  push:
+    paths:
+      - "assets/**/*.glb"
+      - "assets/**/*.gltf"
+      - "tools/blender/**"
+      - ".github/workflows/validate-assets.yml"
+  pull_request:
+    paths:
+      - "assets/**/*.glb"
+      - "assets/**/*.gltf"
+      - "tools/blender/**"
+      - ".github/workflows/validate-assets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-glb:
+    name: Validate GLB files
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+
+      - name: Validate changed and tracked GLB assets
+        shell: bash
+        run: |
+          shopt -s globstar nullglob
+          files=(assets/**/*.glb)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No GLB assets yet; scaffold check passed."
+            exit 0
+          fi
+          for file in "${files[@]}"; do
+            echo "Validating: $file"
+            blender --background --python tools/blender/validate_glb.py -- "$file"
+          done
