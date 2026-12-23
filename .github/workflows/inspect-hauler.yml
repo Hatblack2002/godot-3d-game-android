@@ -1,0 +1,40 @@
+name: Inspect and prepare White Cargo Hauler
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/inspect-hauler.yml"
+      - "tools/blender/inspect_glb.py"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender and downloader
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          python -m pip install --user gdown
+      - name: Download original GLB from Google Drive
+        run: |
+          mkdir -p input build
+          python -m gdown "https://drive.google.com/uc?id=1SNkk4GAEZAIDXHAO-CGCUqMpF9vxSJmm" -O input/White_Cargo_Hauler_original.glb
+          test -s input/White_Cargo_Hauler_original.glb
+          file input/White_Cargo_Hauler_original.glb
+          stat -c "SOURCE_BYTES=%s" input/White_Cargo_Hauler_original.glb
+      - name: Inspect original geometry in Blender
+        run: |
+          blender --background --python tools/blender/inspect_glb.py -- input/White_Cargo_Hauler_original.glb
+      - name: Upload source and inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: white-cargo-hauler-source-inspection
+          path: |
+            input/White_Cargo_Hauler_original.glb
+            build/source-model-inspection.json
+          retention-days: 7
