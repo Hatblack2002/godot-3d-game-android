@@ -133,7 +133,7 @@ def inside(src, out, report_path, preview_path):
     cam.data.lens=52
     bpy.context.scene.camera=cam
     for idx,(offset,power,size) in enumerate([
-      ((1.5,-1.5,2.0),1800,span*1.2),((-1.5,-0.5,1.0),1100,span),(0,2,1.5,900,span*0.8)]):
+      ((1.5,-1.5,2.0),1800,span*1.2),((-1.5,-0.5,1.0),1100,span),((0,2,1.5),900,span*0.8)]):
       ld=bpy.data.lights.new("Studio_"+str(idx),"AREA")
       lo_obj=bpy.data.objects.new("Studio_"+str(idx),ld)
       bpy.context.collection.objects.link(lo_obj)
